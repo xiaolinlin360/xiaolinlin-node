@@ -10,6 +10,7 @@ import articleController from './article/article.js'
 import subsetController from './subset/subset.js'
 import labelController from './label/labels.js'
 import fileController from './file/file.js'
+import uploadController from './file/upload.js'
 import categoryController from './subset/category.js'
 import galleryController from './gallerys/gallerys.js'
 import notesController from './notes/notes.js'
@@ -66,6 +67,10 @@ const serve = {
   getFile: fileController.getFile,
   getTotalFile: fileController.getTotalFile,
   getStorageSize: fileController.getStorageSize,
+  //分片上传（大文件：切片 / 断点续传 / 秒传 / 合并）
+  uploadCheck: uploadController.check,
+  uploadChunk: uploadController.saveChunk,
+  uploadMerge: uploadController.merge,
   //画廊
   getGallery: galleryController.getGallery,
   getTotalGallery: galleryController.getTotalGallery,

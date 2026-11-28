@@ -4,6 +4,7 @@ import { siteGuard } from '../lib/siteGuard.js'
 import { rateLimit } from '../lib/rateLimit.js'
 // 上传配置在 config/data.js 里统一维护（存储目录、文件名清洗、大小限制）
 import { upload } from '../config/data.js'
+import { receiveChunk } from '../controller/file/upload.js'
 
 // 登录防爆破：同一 IP 15 分钟内最多 10 次尝试
 const loginLimiter = rateLimit({
@@ -353,6 +354,26 @@ export const uploadFile = (app) => {
       serve.uploadFile(req, res)
     }
   )
+}
+
+// ---------- 大文件分片上传 ----------
+// 先问「传过没 / 传到第几片」，再并发传分片，最后合并
+export const uploadCheck = (app) => {
+  app.post('/files/uploadCheck', auth, (req, res) => {
+    serve.uploadCheck(req, res)
+  })
+}
+
+export const uploadChunk = (app) => {
+  app.post('/files/uploadChunk', auth, receiveChunk, (req, res) => {
+    serve.uploadChunk(req, res)
+  })
+}
+
+export const uploadMerge = (app) => {
+  app.post('/files/uploadMerge', auth, (req, res) => {
+    serve.uploadMerge(req, res)
+  })
 }
 
 //移动文件到不同的分类（修改subset id）

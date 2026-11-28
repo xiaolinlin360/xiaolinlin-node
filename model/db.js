@@ -71,6 +71,7 @@ const dbTables = {
         type TEXT NOT NULL,                  -- 文件类型
         size TEXT NOT NULL,                  -- 文件大小
         url TEXT NOT NULL,                   -- 文件路径
+        hash VARCHAR(160),                   -- 内容指纹（首片+末片 sha256 + 大小，分片上传用来秒传/去重）
         article_id UUID,                     -- 所属文章id（附件）。外键不能内联：files 先建、articles 后建，在 create() 里补
         gallery_id UUID,                     -- 所属画廊id
         created_at TIMESTAMP DEFAULT NOW(),
@@ -171,6 +172,10 @@ export const create = async () => {
       END IF;
     END $$;
   `)
+
+  // 分片上传靠内容指纹做秒传，老库没有这列，这里补一条可以重复执行的迁移
+  await pool.query('ALTER TABLE files ADD COLUMN IF NOT EXISTS hash VARCHAR(160);')
+  await pool.query('ALTER TABLE files ALTER COLUMN hash TYPE VARCHAR(160);')
 
   console.log('所有表创建完成')
 }
