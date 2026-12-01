@@ -15,7 +15,7 @@ export const config = {
   },
   database: {
     host: 'localhost',
-    user: 'postgres',
+    user: process.env.DB_USER, // 本地和服务器可以用不同账号
     password: process.env.DB_PASSWORD, // 秘密哦~~
     database: 'demo', //数据库名称
     port: 5432, // 加上端口
