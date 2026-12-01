@@ -3,3 +3,4 @@ data/
 dashijianSQL/
 scripts/smoke.mjs
 fetch.js
+.env

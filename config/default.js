@@ -1,3 +1,12 @@
+import { existsSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
+
+// Node 20.12+ 自带的 .env 读取，不用装 dotenv。
+// 必须在第一行执行：config 是所有模块的入口，先把 env 灌进 process.env，
+// 后面 jwt.js / verifyCode.js 才拿得到密钥（它们都从这个文件取值）。
+const envPath = fileURLToPath(new URL('../.env', import.meta.url))
+if (existsSync(envPath)) process.loadEnvFile(envPath)
+
 export const config = {
   port: 3001,
   // 公开接口（前台访客用）允许哪些域名来调，上线后把真域名加进来
@@ -7,11 +16,19 @@ export const config = {
   database: {
     host: 'localhost',
     user: 'postgres',
-    password: 'hegansuaN1.',
+    password: process.env.DB_PASSWORD, // 秘密哦~~
     database: 'demo', //数据库名称
     port: 5432, // 加上端口
     max: 20, // 连接池最大连接数（可选，pg默认10）
     idleTimeoutMillis: 30000, // 连接空闲超时时间（可选）
     connectionTimeoutMillis: 10000, // 连接超时时间（可选）
+  },
+  jwt: {
+    secret: process.env.JWT_SECRET,
+    expires: process.env.JWT_EXPIRES || '7d',
+  },
+  spug: {
+    mail: process.env.SPUG_MAIL, // 邮件验证码的推送地址
+    sms: process.env.SPUG_SMS, // 短信验证码的推送地址
   },
 }
