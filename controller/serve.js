@@ -14,6 +14,7 @@ import uploadController from './file/upload.js'
 import categoryController from './subset/category.js'
 import galleryController from './gallerys/gallerys.js'
 import notesController from './notes/notes.js'
+import agentController from './agent/agent.js'
 
 const serve = {
   //登录注册
@@ -78,6 +79,8 @@ const serve = {
   insertGallery: galleryController.insertGallery,
   updateGallery: galleryController.updateGallery,
   deleteGallery: galleryController.deleteGallery,
+  //AI 助手（Harness：工具注册表 + 受控循环）
+  agentChat: agentController.chat,
   //笔记
   getNotes: notesController.getNotes,
   updateNotes: notesController.updateNotes,

@@ -452,6 +452,13 @@ export const deleteNotes = (app) => {
   })
 }
 
+//AI 助手：只有一个入口，写操作由 harness 内部拦下来等确认
+export const agentChat = (app) => {
+  app.post('/agent/chat', auth, requireAdmin, (req, res) => {
+    serve.agentChat(req, res)
+  })
+}
+
 //测试v3pz
 export const v3pz = (app) => {
   app.get('/v3pz', auth, (req, res) => {
