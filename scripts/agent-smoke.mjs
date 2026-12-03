@@ -124,13 +124,19 @@ const run = async () => {
     const untouched = await api('/article/getArticleDetail', { id: target.id })
     check('未批准时库里没被改', untouched.content === before.content)
 
-    // 4. 第二轮：批准 → 应该真的写进库
+    // 4. 第二轮：批准 → 直接执行被拦下的那个调用，不再重新调模型
+    let modelCalls = 0
     const approved = await runAgent({
-      messages: [{ role: 'user', content: '把正文改一下' }],
+      messages: dry.messages, // 历史末尾就是那条「带 tool_calls 但还没结果」的 assistant 消息
       ctx,
       allowWrite: true,
-      callModel: makeFakeModel(target.id, marker),
+      resumeToolId: dry.tool.id,
+      callModel: async () => {
+        modelCalls++
+        return { role: 'assistant', content: '已经改好了。' }
+      },
     })
+    check('审批恢复不重复调模型（只调了收尾那一次）', modelCalls === 1)
     check('批准后正常结束（status=done）', approved.status === 'done', approved.reply)
 
     const after = await api('/article/getArticleDetail', { id: target.id })

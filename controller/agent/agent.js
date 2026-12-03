@@ -5,7 +5,7 @@ import { runAgent } from '../../agent/harness.js'
  * 后台 AI 助手入口。
  *
  * 对外只有一个接口，body：
- *   { message: '把《xxx》的简介改短一点', history?: [...], allowWrite?: false }
+ *   { message: '把《xxx》的简介改短一点', history?: [...], allowWrite?: false, resumeToolId?: '' }
  *
  * 返回：
  *   status = 'done'               正常结束，reply 是模型的话
@@ -23,7 +23,7 @@ const SYSTEM_PROMPT = `你是这个博客后台的助手，能查询和修改文
 
 const agentController = {
   chat: async (req, res) => {
-    const { message, history = [], allowWrite = false } = req.body || {}
+    const { message, history = [], allowWrite = false, resumeToolId = '' } = req.body || {}
 
     if (!message && history.length === 0) {
       return fail(res, 400, 'message 不能为空')
@@ -37,6 +37,7 @@ const agentController = {
         messages,
         ctx: { user: req.user }, // 可信身份，工具拿它去调接口
         allowWrite: allowWrite === true,
+        resumeToolId,
       })
 
       ok(res, {

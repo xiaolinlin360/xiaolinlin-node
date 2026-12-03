@@ -8,14 +8,29 @@ import { config } from '../config/default.js'
  */
 export const askModel = async (messages, tools) => {
   const { baseUrl, apiKey, model } = config.agent
-  if (!apiKey) throw new Error('没配 AGENT_API_KEY，模型调不通（先去 .env 里加）')
-
   const res = await fetch(`${baseUrl}/chat/completions`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
     body: JSON.stringify({
       model,
       messages,
+      /**
+       * [
+       * {"role": "user", "content": "你好，请帮我解释一下这个概念。","name": "user_123" // 可选},
+       * {"role": "assistant", "content": "当然可以，这个概念是指...","name": "assistant_456" // 可选},
+       * {"role": "system", "content": "你是一个知识渊博的助手。","name": "system_789" // 可选},
+       * {"role": "user","content": [
+       *      { "type": "text", "text": "请描述这张图片里的内容。" },
+       *      {   "type": "image_url",  "image_url": {
+       *           "url": "https://example.com/image.jpg", // 或 base64 data URL
+       *           "detail": "high" // 可选：low, high, original, auto
+       *            }
+       *       }]}
+       * ]
+       *
+       *
+       * messages 中常见角色有 system（设定全局人设/指令）、user（用户输入）和 assistant（模型历史回复，多轮对话需加入以提供上下文）
+       */
       temperature: 0, // 后台操作要稳定，不要发挥
       tools: tools.map((tool) => ({
         type: 'function',
