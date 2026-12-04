@@ -132,6 +132,25 @@ const dbTables = {
     );
   `,
 
+  // AI 助手的会话消息：session_id 相同就是一次对话，标题取第一条 user 消息
+  chat_msg: `
+    CREATE TABLE IF NOT EXISTS chat_msg (
+        id UUID PRIMARY KEY DEFAULT gen_random_uuid (),
+        session_id UUID NOT NULL,           -- 一次对话的所有消息共用一个 session_id
+        user_id UUID NOT NULL,              -- 谁的会话
+        role TEXT NOT NULL,                 -- user / assistant / tool
+        content TEXT,                       -- 正文；tool 消息里是工具结果的 JSON
+        tool_calls JSONB,                   -- assistant 想调工具时存这里
+        tool_call_id TEXT,                  -- tool 消息对应哪一次调用
+        created_at TIMESTAMP DEFAULT clock_timestamp (),
+        CONSTRAINT fk_chat_msg_user_id_to_users_id
+            FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
+    );
+  `,
+  chat_msg_index: `
+    CREATE INDEX IF NOT EXISTS idx_chat_msg_session ON chat_msg (session_id, created_at);
+  `,
+
   messages: `
     CREATE TABLE IF NOT EXISTS messages (
         id UUID PRIMARY KEY DEFAULT gen_random_uuid (),

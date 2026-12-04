@@ -15,6 +15,7 @@ import categoryController from './subset/category.js'
 import galleryController from './gallerys/gallerys.js'
 import notesController from './notes/notes.js'
 import agentController from './agent/agent.js'
+import { sessionController } from './agent/session.js'
 
 const serve = {
   //登录注册
@@ -81,6 +82,9 @@ const serve = {
   deleteGallery: galleryController.deleteGallery,
   //AI 助手（Harness：工具注册表 + 受控循环）
   agentChat: agentController.chat,
+  agentSessions: sessionController.list,
+  agentMessages: sessionController.messages,
+  agentDeleteSession: sessionController.remove,
   //笔记
   getNotes: notesController.getNotes,
   updateNotes: notesController.updateNotes,

@@ -459,6 +459,25 @@ export const agentChat = (app) => {
   })
 }
 
+//AI 助手会话：列表 / 某会话的消息 / 删除
+export const agentSessions = (app) => {
+  app.post('/agent/sessions', auth, requireAdmin, (req, res) => {
+    serve.agentSessions(req, res)
+  })
+}
+
+export const agentMessages = (app) => {
+  app.post('/agent/messages', auth, requireAdmin, (req, res) => {
+    serve.agentMessages(req, res)
+  })
+}
+
+export const agentDeleteSession = (app) => {
+  app.post('/agent/deleteSession', auth, requireAdmin, (req, res) => {
+    serve.agentDeleteSession(req, res)
+  })
+}
+
 //测试v3pz
 export const v3pz = (app) => {
   app.get('/v3pz', auth, (req, res) => {
