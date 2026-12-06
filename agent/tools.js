@@ -2,6 +2,7 @@ import { tool } from 'langchain'
 import { z } from 'zod'
 import { config } from '../config/default.js'
 import { generateToken } from '../lib/jwt.js'
+import { PENDING_FLAG } from './utils/messages.js'
 
 /**
  * 工具注册表。
@@ -12,11 +13,10 @@ import { generateToken } from '../lib/jwt.js'
  * 两个关键约定：
  *   1. 工具内部用「当前登录用户本人」的身份调自己的接口 —— 权限仍然由接口把关；
  *   2. 写操作在 allowWrite=false 时不执行，回一条带 pendingApproval 的标记，
- *      由 controller/agent/stream.js 转成「等你确认」，绝不静默改库。
+ *      由 agent/runAgentStream.js 转成「等你确认」，绝不静默改库。
  */
 
 const BASE = `http://127.0.0.1:${config.port}`
-const PENDING_FLAG = 'pendingApproval'
 
 const api = async (path, body, user) => {
   const { id, name, permission } = user

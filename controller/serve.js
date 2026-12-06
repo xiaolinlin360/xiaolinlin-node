@@ -14,8 +14,7 @@ import uploadController from './file/upload.js'
 import categoryController from './subset/category.js'
 import galleryController from './gallerys/gallerys.js'
 import notesController from './notes/notes.js'
-import { sessionController } from './agent/session.js'
-import streamController from './agent/stream.js'
+import agentController from './agent/agent.js'
 
 const serve = {
   //登录注册
@@ -80,11 +79,11 @@ const serve = {
   insertGallery: galleryController.insertGallery,
   updateGallery: galleryController.updateGallery,
   deleteGallery: galleryController.deleteGallery,
-  //AI 助手（Harness：工具注册表 + 受控循环）
-  agentChatStream: streamController.chat,
-  agentSessions: sessionController.list,
-  agentMessages: sessionController.messages,
-  agentDeleteSession: sessionController.remove,
+  //AI 助手（流式对话 + 会话管理，逻辑在 agent/runAgentStream.js）
+  agentChatStream: agentController.chat,
+  agentSessions: agentController.sessions,
+  agentMessages: agentController.messages,
+  agentDeleteSession: agentController.remove,
   //笔记
   getNotes: notesController.getNotes,
   updateNotes: notesController.updateNotes,

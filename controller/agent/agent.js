@@ -1,52 +1,89 @@
 import crypto from 'node:crypto'
 import pool from '../../db/db.js'
 import { ok, fail } from '../../lib/respond.js'
+import { runAgentStream } from '../../agent/runAgentStream.js'
+import { openSse } from './utils/sse.js'
+import { saveMessages } from './utils/saveMessages.js'
 
 /**
- * AI 助手的会话存储（单表 chat_msg）。
+ * AI 助手的接口层。
  *
- * 一张表就够：会话只需要标题和更新时间，标题取「第一条 human 消息」，
- * 更新时间取「最后一条消息」，GROUP BY 一下就是会话列表，不用第二张表。
+ * 这一层只管三件事：读请求、走 SSE、落库。
+ * 模型和工具怎么跑，全在 agent/runAgentStream.js 里，这里一行都不掺和。
  *
- * 存什么：直接存 LangChain 的 stored message 形状 —— [{ type, data }]。
- * 取出来 mapStoredMessagesToChatMessages() 就能喂回模型，
- * 不用自己写 OpenAI ⇄ LangChain 的转换层（那层已经删了）。
+ *   POST /agent/chat/stream   → chat      （SSE 流式，唯一对话入口）
+ *   POST /agent/sessions      → sessions  （会话列表）
+ *   POST /agent/messages      → messages  （某个会话的全部消息）
+ *   POST /agent/deleteSession → remove    （删掉一次对话）
  */
 
-/** content 可能是字符串，也可能是内容块数组；库里统一存字符串 */
-const textOf = (content) => {
-  if (typeof content === 'string') return content
-  if (content == null) return ''
-  return JSON.stringify(content)
-}
+const agentController = {
+  /**
+   * 流式对话。
+   *
+   * body：{ sessionId?, message?, history?, resumeToolId?, cancelToolId? }
+   *
+   * 一条请求会陆续推出这些事件：
+   *   start     开场，带 sessionId
+   *   token     模型吐字
+   *   step      开始调某个工具（带 id / 工具名 / 参数）
+   *   result    工具返回（带 id / 结果全文）
+   *   approval  模型想写库，停下来等用户确认
+   *   done      收尾，带完整 history
+   *   error     出错了
+   */
+  chat: async (req, res) => {
+    const { send } = openSse(res)
 
-/**
- * @param {string} sessionId
- * @param {string} userId
- * @param {{ type: string, data: object }[]} list LangChain stored 形状的消息
- */
-export const saveMessages = async (sessionId, userId, list) => {
-  // 一条一条插：同一事务里 clock_timestamp 也可能撞，逐条更稳
-  for (const msg of list) {
-    const data = msg.data || {}
-    await pool.query(
-      `INSERT INTO chat_msg (session_id, user_id, type, content, tool_calls, tool_call_id)
-       VALUES ($1, $2, $3, $4, $5, $6);`,
-      [
-        sessionId,
-        userId,
-        msg.type,
-        textOf(data.content),
-        data.tool_calls ? JSON.stringify(data.tool_calls) : null,
-        data.tool_call_id ?? null,
+    const { sessionId, message, history = [], resumeToolId = '', cancelToolId = '' } =
+      req.body || {}
+    const sid = sessionId || crypto.randomUUID()
+    const user = req.user
+
+    // 拼历史：原来的历史 + 这一条新消息
+    const messages = [...history]
+    if (message) messages.push({ type: 'human', data: { content: message } })
+
+    send('start', { sessionId: sid })
+
+    try {
+      const result = await runAgentStream({
+        messages,
+        user,
+        resumeToolId,
+        cancelToolId,
+        onEvent: send,
+      })
+
+      if (result.status === 'error') {
+        send('error', { message: result.message })
+        res.end()
+        return
+      }
+
+      // 落库：用户刚发的那条（harness 的 toSave 里不含它）+ 这轮新增的
+      const toSave = [
+        ...(message ? [{ type: 'human', data: { content: message } }] : []),
+        ...(result.toSave || []),
       ]
-    )
-  }
-}
+      if (toSave.length > 0) await saveMessages(sid, user.id, toSave)
 
-export const sessionController = {
+      send('done', {
+        sessionId: sid,
+        status: result.status,
+        reply: result.reply,
+        history: result.history,
+      })
+      res.end()
+    } catch (err) {
+      console.error('[agentChat]', err)
+      send('error', { message: err?.message || '对话失败' })
+      res.end()
+    }
+  },
+
   // 会话列表：标题取第一条 human 消息，时间取最后一条
-  list: async (req, res) => {
+  sessions: async (req, res) => {
     try {
       const { rows } = await pool.query(
         `SELECT
@@ -87,7 +124,7 @@ export const sessionController = {
         [sessionId, req.user.id]
       )
 
-      const messages = rows.map((row) => ({
+      const list = rows.map((row) => ({
         type: row.type,
         data: {
           content: row.content ?? '',
@@ -98,16 +135,16 @@ export const sessionController = {
 
       // 上次可能停在「等审批」：末尾那条 ai 带 tool_calls 却没有 tool 结果，
       // 直接喂回模型会违反协议，所以这里把它剔掉（库里留着，不影响别的）
-      const last = messages[messages.length - 1]
+      const last = list[list.length - 1]
       if (
         last?.type === 'ai' &&
         Array.isArray(last.data.tool_calls) &&
         last.data.tool_calls.length
       ) {
-        messages.pop()
+        list.pop()
       }
 
-      ok(res, { messages })
+      ok(res, { messages: list })
     } catch (err) {
       console.error('[agentMessages]', err)
       fail(res, 500, '查询会话消息失败')
@@ -133,5 +170,4 @@ export const sessionController = {
   },
 }
 
-/** 前端没带 sessionId 时，后端生成一个（uuid 直接当会话 id 用） */
-export const newSessionId = () => crypto.randomUUID()
+export default agentController
