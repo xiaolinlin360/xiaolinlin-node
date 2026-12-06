@@ -133,14 +133,16 @@ const dbTables = {
   `,
 
   // AI 助手的会话消息：session_id 相同就是一次对话，标题取第一条 user 消息
+  // 存的直接是 LangChain 的 stored message 形状：[{ type, data }]，
+  // 取出来 mapStoredMessagesToChatMessages 就能喂回模型，不用自己写转换层
   chat_msg: `
     CREATE TABLE IF NOT EXISTS chat_msg (
         id UUID PRIMARY KEY DEFAULT gen_random_uuid (),
         session_id UUID NOT NULL,           -- 一次对话的所有消息共用一个 session_id
         user_id UUID NOT NULL,              -- 谁的会话
-        role TEXT NOT NULL,                 -- user / assistant / tool
+        type TEXT NOT NULL,                 -- LangChain 消息类型：human / ai / tool / system
         content TEXT,                       -- 正文；tool 消息里是工具结果的 JSON
-        tool_calls JSONB,                   -- assistant 想调工具时存这里
+        tool_calls JSONB,                   -- ai 消息的工具调用（LangChain 形状 {name,args,id}）
         tool_call_id TEXT,                  -- tool 消息对应哪一次调用
         created_at TIMESTAMP DEFAULT clock_timestamp (),
         CONSTRAINT fk_chat_msg_user_id_to_users_id
@@ -167,8 +169,6 @@ const dbTables = {
   `,
 }
 // 创建所有表
-// 注意：PostgreSQL 没有 "create database if not exists" 这种写法，
-// 所以数据库 xxblog 请你提前手动建好（用 pgAdmin 右键新建，或命令行 createdb xxblog）
 // 这里只负责建表
 export const create = async () => {
   for (const table of Object.values(dbTables)) {

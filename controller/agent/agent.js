@@ -20,11 +20,6 @@ import { saveMessages, newSessionId } from './session.js'
  * 下次进会话取出来可以直接喂回模型。
  */
 
-const SYSTEM_PROMPT = `你是这个博客后台的助手，能查询和修改文章。
-- 不知道文章 id 时，先调 list_articles 找，不要猜。
-- 修改之前必须先 get_article 读一遍原文，只改用户要求的部分。
-- 改完用中文简短汇报：改了哪篇、动了哪些字段。
-- 做不到就直说，不要编造结果。`
 
 const agentController = {
   chat: async (req, res) => {
@@ -37,8 +32,8 @@ const agentController = {
     // 第一次对话前端还没有 sessionId，这里生成一个，之后就沿用它
     const sid = sessionId || newSessionId()
 
-    const messages = [{ role: 'system', content: SYSTEM_PROMPT }, ...history]
-    if (message) messages.push({ role: 'user', content: message })
+    const messages = [...history]
+    if (message) messages.push({ type: 'human', data: { content: message } })
 
     try {
       const result = await runAgent({
@@ -48,10 +43,15 @@ const agentController = {
         resumeToolId,
       })
 
-      // 只有这轮新增的消息需要落库：跳过 system 和前端带回来的旧历史
-      const fresh = result.messages.slice(1 + history.length)
-      if (fresh.length > 0) {
-        await saveMessages(sid, req.user.id, fresh)
+      // 落库分两段：
+      //   1. 用户刚发的那条（它是控制器加的，harness 的 fresh 里不含它）；
+      //   2. harness 给的 fresh —— 这轮模型和工具产生的消息。
+      const toSave = [
+        ...(message ? [{ type: 'human', data: { content: message } }] : []),
+        ...(result.fresh || []),
+      ]
+      if (toSave.length > 0) {
+        await saveMessages(sid, req.user.id, toSave)
       }
 
       ok(res, {
@@ -59,8 +59,7 @@ const agentController = {
         status: result.status,
         reply: result.reply || '',
         tool: result.tool || null,
-        // 去掉 system 提示再回传，省一半流量
-        history: result.messages.slice(1),
+        history: result.messages,
       })
     } catch (err) {
       console.error('[agentChat]', err)

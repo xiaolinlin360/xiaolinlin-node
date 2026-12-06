@@ -31,7 +31,7 @@ export const config = {
     // 模型走 OpenAI 兼容协议：DeepSeek / 通义 / OpenAI 改 baseUrl 和 model 就行
     baseUrl: process.env.AGENT_BASE_URL || 'https://api.deepseek.com/v1',
     apiKey: process.env.AGENT_API_KEY,
-    model: process.env.AGENT_MODEL || 'deepseek-chat',
+    model: process.env.AGENT_MODEL || 'deepseek-flash',
   },
   spug: {
     mail: process.env.SPUG_MAIL, // 邮件验证码的推送地址
