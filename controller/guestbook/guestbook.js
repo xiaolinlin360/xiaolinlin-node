@@ -1,4 +1,4 @@
-import pool from '../../model/db.js'
+import pool from '../../db/db.js'
 
 const guestbookController = {
   // 获取留言（分页，最新的在前）

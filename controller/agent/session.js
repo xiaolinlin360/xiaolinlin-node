@@ -1,5 +1,5 @@
 import crypto from 'node:crypto'
-import pool from '../../model/db.js'
+import pool from '../../db/db.js'
 import { ok, fail } from '../../lib/respond.js'
 
 /**
@@ -99,7 +99,11 @@ export const sessionController = {
       // 上次可能停在「等审批」：末尾那条 ai 带 tool_calls 却没有 tool 结果，
       // 直接喂回模型会违反协议，所以这里把它剔掉（库里留着，不影响别的）
       const last = messages[messages.length - 1]
-      if (last?.type === 'ai' && Array.isArray(last.data.tool_calls) && last.data.tool_calls.length) {
+      if (
+        last?.type === 'ai' &&
+        Array.isArray(last.data.tool_calls) &&
+        last.data.tool_calls.length
+      ) {
         messages.pop()
       }
 
@@ -116,10 +120,10 @@ export const sessionController = {
     if (!sessionId) return fail(res, 400, 'sessionId 不能为空')
 
     try {
-      const result = await pool.query('DELETE FROM chat_msg WHERE session_id = $1 AND user_id = $2;', [
-        sessionId,
-        req.user.id,
-      ])
+      const result = await pool.query(
+        'DELETE FROM chat_msg WHERE session_id = $1 AND user_id = $2;',
+        [sessionId, req.user.id]
+      )
       if (result.rowCount === 0) return fail(res, 404, '会话不存在')
       ok(res, { deleted: result.rowCount }, '会话已删除')
     } catch (err) {

@@ -452,10 +452,10 @@ export const deleteNotes = (app) => {
   })
 }
 
-//AI 助手：只有一个入口，写操作由 harness 内部拦下来等确认
-export const agentChat = (app) => {
-  app.post('/agent/chat', auth, requireAdmin, (req, res) => {
-    serve.agentChat(req, res)
+//AI 助手：流式入口，写操作由后端拦下来、等前端确认后才执行
+export const agentChatStream = (app) => {
+  app.post('/agent/chat/stream', auth, requireAdmin, (req, res) => {
+    serve.agentChatStream(req, res)
   })
 }
 

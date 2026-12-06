@@ -4,15 +4,15 @@ import { config } from '../config/default.js'
 import { generateToken } from '../lib/jwt.js'
 
 /**
- * 工具注册表（LangChain 版）。
+ * 工具注册表。
  *
  * 用框架的 tool() + zod 定义：name / description / schema 一次写完，
  * 参数校验和 JSON Schema 生成都由框架负责，不用手写 parameters。
  *
- * 两个关键约定没变：
+ * 两个关键约定：
  *   1. 工具内部用「当前登录用户本人」的身份调自己的接口 —— 权限仍然由接口把关；
  *   2. 写操作在 allowWrite=false 时不执行，回一条带 pendingApproval 的标记，
- *      由 harness 转成「等用户确认」，绝不静默改库。
+ *      由 controller/agent/stream.js 转成「等你确认」，绝不静默改库。
  */
 
 const BASE = `http://127.0.0.1:${config.port}`
@@ -84,7 +84,7 @@ export const makeTools = ({ user, allowWrite = false }) => [
         .filter(([, value]) => value !== undefined)
         .map(([key]) => key)
 
-      // 写操作没被批准：不落库，回一条标记，让 harness 去要确认
+      // 写操作没被批准：不落库，回一条标记，让 stream.js 去要确认
       if (!allowWrite) {
         return JSON.stringify({
           [PENDING_FLAG]: true,
@@ -129,7 +129,7 @@ export const makeTools = ({ user, allowWrite = false }) => [
  * 下面是 LangChain 改造前的手写版：自己维护 { name, description, parameters, run }
  * 四件套，parameters 是手写的 JSON Schema 原文。
  * 注释保留，作为「知道框架在替你做什么」的留档。
- * 注意：这段返回的是普通对象 / OpenAI 形状的消息，而现在的 harness 和数据库
+ * 注意：这段返回的是普通对象 / OpenAI 形状的消息，而现在的 stream.js 和数据库
  * 用的是 LangChain 的 { type, data } 形状，两者已不通用，仅作参考。
  * ============================================================================
 

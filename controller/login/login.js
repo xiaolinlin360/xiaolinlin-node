@@ -1,4 +1,4 @@
-import pool from '../../model/db.js'
+import pool from '../../db/db.js'
 import { generateToken } from '../../lib/jwt.js'
 import { ok, fail } from '../../lib/respond.js'
 import { hashPassword, checkPassword } from '../../lib/password.js'
@@ -243,7 +243,8 @@ const loginController = {
       const user = result.rows[0]
       const target = channel === 'email' ? user.email : user.phone
 
-      if (!target) return fail(res, 400, channel === 'email' ? '你还没绑定邮箱' : '你还没绑定手机号')
+      if (!target)
+        return fail(res, 400, channel === 'email' ? '你还没绑定邮箱' : '你还没绑定手机号')
 
       const code = createCode(req.user.id, channel, target)
       await sendCode(channel, target, code)
@@ -278,8 +279,7 @@ const loginController = {
       const result = await pool.query('SELECT email, phone FROM users WHERE id = $1;', [
         req.user.id,
       ])
-      const target =
-        channel === 'email' ? result.rows[0].email : result.rows[0].phone
+      const target = channel === 'email' ? result.rows[0].email : result.rows[0].phone
 
       if (!verifyCode(req.user.id, channel, target, code)) {
         return fail(res, 400, '验证码不正确或已过期')

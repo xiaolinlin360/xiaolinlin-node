@@ -1,4 +1,4 @@
-import pool from '../../model/db.js'
+import pool from '../../db/db.js'
 import crypto from 'node:crypto'
 import { ok, fail } from '../../lib/respond.js'
 

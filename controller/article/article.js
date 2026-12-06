@@ -1,4 +1,4 @@
-import pool from '../../model/db.js'
+import pool from '../../db/db.js'
 import { ok, fail } from '../../lib/respond.js'
 import { validateArticleBody } from './utils/validateArticleBody.js'
 import { attachFiles } from './utils/attachFiles.js'
@@ -278,7 +278,8 @@ const articleController = {
     const { id } = req.body
     if (!id) return fail(res, 400, '文章 id 不能为空')
 
-    const _sql = 'UPDATE articles SET views = views + 1 WHERE id = $1 AND state = true RETURNING views;'
+    const _sql =
+      'UPDATE articles SET views = views + 1 WHERE id = $1 AND state = true RETURNING views;'
     pool.query(_sql, [id], (err, result) => {
       if (err) {
         console.error('[addView]', err)
@@ -358,16 +359,7 @@ const articleController = {
              cover_file_id = $5, state = $6
          WHERE id = $7 AND user_id = $8
          RETURNING id;`,
-        [
-          title.trim(),
-          introduce.trim(),
-          content,
-          subset_id,
-          cover_file_id,
-          state,
-          id,
-          req.user.id,
-        ]
+        [title.trim(), introduce.trim(), content, subset_id, cover_file_id, state, id, req.user.id]
       )
 
       if (result.rowCount === 0) {

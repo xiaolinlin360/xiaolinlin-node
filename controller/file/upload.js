@@ -2,7 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import crypto from 'node:crypto'
 import multer from 'multer'
-import pool from '../../model/db.js'
+import pool from '../../db/db.js'
 import { DATA_DIR } from '../../config/data.js'
 import { ok, fail } from '../../lib/respond.js'
 
@@ -45,7 +45,8 @@ const chunkUploader = multer({
 export const receiveChunk = (req, res, next) => {
   chunkUploader.single('chunk')(req, res, (err) => {
     if (err) {
-      const message = err.code === 'LIMIT_FILE_SIZE' ? '单片超过 16MB' : `分片上传失败：${err.message}`
+      const message =
+        err.code === 'LIMIT_FILE_SIZE' ? '单片超过 16MB' : `分片上传失败：${err.message}`
       return fail(res, 400, message)
     }
     next()

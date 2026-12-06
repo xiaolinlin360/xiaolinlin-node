@@ -1,4 +1,4 @@
-import pool from '../../model/db.js'
+import pool from '../../db/db.js'
 import { ok, fail } from '../../lib/respond.js'
 import { DATA_DIR } from '../../config/data.js'
 import { calcDirSize } from './utils/calcDirSize.js'

@@ -1,4 +1,4 @@
-import pool from '../model/db.js'
+import pool from '../db/db.js'
 import fs from 'node:fs'
 import path from 'node:path'
 import { DATA_DIR } from '../config/data.js'
@@ -14,8 +14,8 @@ import uploadController from './file/upload.js'
 import categoryController from './subset/category.js'
 import galleryController from './gallerys/gallerys.js'
 import notesController from './notes/notes.js'
-import agentController from './agent/agent.js'
 import { sessionController } from './agent/session.js'
+import streamController from './agent/stream.js'
 
 const serve = {
   //登录注册
@@ -81,7 +81,7 @@ const serve = {
   updateGallery: galleryController.updateGallery,
   deleteGallery: galleryController.deleteGallery,
   //AI 助手（Harness：工具注册表 + 受控循环）
-  agentChat: agentController.chat,
+  agentChatStream: streamController.chat,
   agentSessions: sessionController.list,
   agentMessages: sessionController.messages,
   agentDeleteSession: sessionController.remove,

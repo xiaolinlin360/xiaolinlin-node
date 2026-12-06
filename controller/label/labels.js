@@ -1,4 +1,4 @@
-import pool from '../../model/db.js'
+import pool from '../../db/db.js'
 import { ok, fail } from '../../lib/respond.js'
 import { buildLabelsQuery } from './utils/buildLabelsQuery.js'
 
@@ -7,10 +7,7 @@ const labelController = {
   getLabels: async (req, res, next) => {
     // 没登录的就是前台，只数已发布的文章；登录了（后台）连草稿一起数
     const hasUser = Boolean(req.user)
-    const { sql, values } = buildLabelsQuery(
-      req.body?.keyword ?? req.query?.keyword,
-      !hasUser,
-    )
+    const { sql, values } = buildLabelsQuery(req.body?.keyword ?? req.query?.keyword, !hasUser)
     try {
       const { rows } = await pool.query(sql, values)
       ok(res, rows)

@@ -2,8 +2,13 @@ import { config } from './config/default.js'
 import express from 'express'
 import cors from 'cors'
 import * as routes from './routes/index.js'
-import { create } from './model/db.js'
+import { create } from './db/db.js'
 import { DATA_DIR } from './config/data.js'
+import util from 'node:util'
+
+util.inspect.defaultOptions.depth = null // 无限深度
+util.inspect.defaultOptions.maxArrayLength = null
+util.inspect.defaultOptions.maxStringLength = null
 create()
 const app = express()
 const port = config.port

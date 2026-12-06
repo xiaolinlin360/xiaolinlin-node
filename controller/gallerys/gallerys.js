@@ -1,4 +1,4 @@
-import pool from '../../model/db.js'
+import pool from '../../db/db.js'
 import { validateGalleryBody } from './utils/validateGalleryBody.js'
 import { attachPhotos } from './utils/attachPhotos.js'
 
