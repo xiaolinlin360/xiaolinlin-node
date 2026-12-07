@@ -34,12 +34,15 @@ const agentController = {
    */
   chat: async (req, res) => {
     const { send } = openSse(res)
-
-    const { sessionId, message, history = [], resumeToolId = '', cancelToolId = '' } =
-      req.body || {}
+    const {
+      sessionId,
+      message,
+      history = [],
+      resumeToolId = '',
+      cancelToolId = '',
+    } = req.body || {}
     const sid = sessionId || crypto.randomUUID()
     const user = req.user
-
     // 拼历史：原来的历史 + 这一条新消息
     const messages = [...history]
     if (message) messages.push({ type: 'human', data: { content: message } })

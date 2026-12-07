@@ -72,7 +72,7 @@ export const runAgentStream = async ({
   cancelToolId = '',
   onEvent = () => {},
 }) => {
-  let stored = [...messages]
+  let stored = [...messages] //深拷贝
 
   // ---------------------------------------------------------------
   // ① 取消：用户点了「取消」。

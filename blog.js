@@ -33,6 +33,7 @@ app.use('/data', express.static(DATA_DIR, { fallthrough: false }))
 
 //解析前端数据
 app.use(express.json())
+app.use(express.urlencoded({ extended: true })) // 解析表单数据
 
 // 路由
 Object.values(routes).forEach((register) => {
