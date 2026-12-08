@@ -17,7 +17,7 @@ export const config = {
     host: 'localhost',
     user: process.env.DB_USER, // 本地和服务器可以用不同账号
     password: process.env.DB_PASSWORD, // 秘密哦~~
-    database: 'demo', //数据库名称
+    database: process.env.DB_NAME, //数据库名称
     port: 5432, // 加上端口
     max: 20, // 连接池最大连接数（可选，pg默认10）
     idleTimeoutMillis: 30000, // 连接空闲超时时间（可选）
