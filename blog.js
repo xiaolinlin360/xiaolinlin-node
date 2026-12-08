@@ -15,7 +15,14 @@ const port = config.port
 // 配置 CORS(跨域资源共享) 中间件
 app.use(
   cors({
-    origin: true, // 替换成你的前端地址，或者写 true 允许所有
+    origin: [
+      'https://admin.xiaolinlin.xyz',
+      'https://blog.xiaolinlin.xyz',
+      'http://localhost:5173',
+      'http://localhost:5174',
+      'http://127.0.0.1:5173',
+      'http://127.0.0.1:5174',
+    ], // 替换成你的前端地址，或者写 true 允许所有
     credentials: true, // 允许携带凭证 Cookie、Authorization
     methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
     allowedHeaders: [
