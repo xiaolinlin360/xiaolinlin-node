@@ -16,7 +16,7 @@ const port = config.port
 app.use(
   cors({
     origin: true, // 替换成你的前端地址，或者写 true 允许所有
-    credentials: true, // 允许携带 Cookie
+    credentials: true, // 允许携带凭证 Cookie、Authorization
     methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
     allowedHeaders: [
       'Content-Type',
