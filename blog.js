@@ -12,6 +12,10 @@ util.inspect.defaultOptions.maxStringLength = null
 create()
 const app = express()
 const port = config.port
+
+// 告诉 Express 框架，它的前方有 1 层反向代理，请信任这层代理传来的 X-Forwarded-* 系列请求头，
+//从而修正 req.ip、req.protocol 等 API 的返回值。
+app.set('trust proxy', 1)
 // 配置 CORS(跨域资源共享) 中间件
 app.use(
   cors({
@@ -22,7 +26,7 @@ app.use(
       'http://localhost:5174',
       'http://127.0.0.1:5173',
       'http://127.0.0.1:5174',
-    ], // 替换成你的前端地址，或者写 true 允许所有
+    ], // 替换成你的前端地址，或者写 true 允许所有来源
     credentials: true, // 允许携带凭证 Cookie、Authorization
     methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
     allowedHeaders: [
