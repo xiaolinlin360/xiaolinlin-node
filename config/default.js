@@ -14,11 +14,14 @@ export const config = {
     allowedHosts: ['localhost', '127.0.0.1'],
   },
   database: {
-    host: 'localhost',
+    // 四个都能用 .env 覆盖，默认值就是「本机 + blog_db」：
+    //   服务器：什么都不用配，连自己的 127.0.0.1:5432/blog_db
+    //   本地  ：想连服务器时，在 .env 里写 DB_PORT=15432（走 SSH 隧道）
+    host: process.env.DB_HOST || 'localhost',
+    port: Number(process.env.DB_PORT) || 5432,
+    database: process.env.DB_NAME || 'blog_db',
     user: process.env.DB_USER, // 本地和服务器可以用不同账号
     password: process.env.DB_PASSWORD, // 秘密哦~~
-    database: process.env.DB_NAME, //数据库名称
-    port: 5432, // 加上端口
     max: 20, // 连接池最大连接数（可选，pg默认10）
     idleTimeoutMillis: 30000, // 连接空闲超时时间（可选）
     connectionTimeoutMillis: 10000, // 连接超时时间（可选）
