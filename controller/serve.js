@@ -15,6 +15,7 @@ import categoryController from './subset/category.js'
 import galleryController from './gallerys/gallerys.js'
 import notesController from './notes/notes.js'
 import agentController from './agent/agent.js'
+import statsController from './stats/stats.js'
 
 const serve = {
   //登录注册
@@ -128,6 +129,10 @@ const serve = {
       '上传成功'
     )
   },
+
+  // 访问统计
+  recordVisit: statsController.visit,
+  getPageTypes: statsController.pageTypes,
 
   // 冒烟用的探针接口，确认服务活着
   v3pz: (req, res) => {

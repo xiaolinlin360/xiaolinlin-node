@@ -167,6 +167,20 @@ const dbTables = {
         CONSTRAINT fk_messages_receiver_user_id_to_users_id FOREIGN KEY (receiver_user_id) REFERENCES users (id)
     );
   `,
+
+  // 访问明细：前台每打开一个页面就记一行。
+  // 只存 path，不存 IP / UA / referer —— 个人博客统计「内容类型占比」「每日趋势」够用了。
+  // 以后想加设备、来源，直接加列即可，不用动这张表的语义。
+  page_views: `
+    CREATE TABLE IF NOT EXISTS page_views (
+        id UUID PRIMARY KEY DEFAULT gen_random_uuid (),
+        path TEXT NOT NULL,               -- /article/xxx、/gallery、/guestbook ...
+        created_at TIMESTAMP DEFAULT NOW()
+    );
+  `,
+  page_views_index: `
+    CREATE INDEX IF NOT EXISTS idx_page_views_created ON page_views (created_at);
+  `,
 }
 // 创建所有表
 // 这里只负责建表

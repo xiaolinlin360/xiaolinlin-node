@@ -478,6 +478,20 @@ export const agentDeleteSession = (app) => {
   })
 }
 
+//访问统计：前台每次切页记一条（公开接口，所以用 siteGuard 挡住外站）
+export const recordVisit = (app) => {
+  app.post('/stats/visit', siteGuard, (req, res) => {
+    serve.recordVisit(req, res)
+  })
+}
+
+//访问统计：后台总览页的饼图（需要登录）
+export const getPageTypes = (app) => {
+  app.post('/stats/pageTypes', auth, requireAdmin, (req, res) => {
+    serve.getPageTypes(req, res)
+  })
+}
+
 //测试v3pz
 export const v3pz = (app) => {
   app.get('/v3pz', auth, (req, res) => {

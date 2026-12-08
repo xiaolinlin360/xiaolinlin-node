@@ -9,9 +9,9 @@ if (existsSync(envPath)) process.loadEnvFile(envPath)
 
 export const config = {
   port: 3001,
-  // 公开接口（前台访客用）允许哪些域名来调，上线后把真域名加进来
+  // 公开接口（前台访客用）允许哪些域名来调。
   site: {
-    allowedHosts: ['localhost', '127.0.0.1'],
+    allowedHosts: process.env.SITE_HOSTS.split(','),
   },
   database: {
     // 数据库连接,本地/服务器
