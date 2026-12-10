@@ -169,13 +169,16 @@ const dbTables = {
   `,
 
   // 访问明细：前台每打开一个页面就记一行。
-  // 只存 path / device，不存 IP / UA 原文 / referer —— 个人博客统计够用了。
-  // device 由服务端从 User-Agent 头解析：mobile / pc / unknown
+  // 只存 path / device / ip_hash，不存 UA 原文和 IP 明文。
+  //   device  = 服务端从 User-Agent 头解析：mobile / pc / unknown
+  //   ip_hash = sha256(真实IP + 盐)，用来算「每天有多少个不同访客」(UV)，
+  //             存哈希不存明文：一样能 COUNT(DISTINCT)，但库里没有个人信息
   page_views: `
     CREATE TABLE IF NOT EXISTS page_views (
         id UUID PRIMARY KEY DEFAULT gen_random_uuid (),
         path TEXT NOT NULL,               -- /article/xxx、/gallery、/guestbook ...
         device TEXT NOT NULL DEFAULT 'unknown',  -- mobile / pc / unknown
+        ip_hash TEXT,                     -- sha256(IP+盐)，没有 IP 时为空（历史数据）
         created_at TIMESTAMP DEFAULT NOW()
     );
   `,
@@ -216,6 +219,9 @@ export const create = async () => {
   await pool.query(
     "ALTER TABLE page_views ADD COLUMN IF NOT EXISTS device TEXT NOT NULL DEFAULT 'unknown';"
   )
+
+  // 算 UV 需要用 IP 去重，老库补一列。历史数据留空（那段时间没记过 IP）
+  await pool.query('ALTER TABLE page_views ADD COLUMN IF NOT EXISTS ip_hash TEXT;')
 
   console.log('所有表创建完成')
 }

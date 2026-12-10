@@ -1,12 +1,17 @@
+import crypto from 'node:crypto'
 import pool from '../../db/db.js'
 import { ok, fail } from '../../lib/respond.js'
+import { clientIp } from '../../lib/clientIp.js'
+import { detectDevice } from './utils/detectDevice.js'
 
 /**
  * 访问统计。
  *
  * 只有一张 page_views 表：前台每切一次页就走 /stats/visit 记一行。
- * 现在只用到「内容类型占比」，但同一张表以后还能算每日趋势、设备分布，
- * 不用改表结构。
+ * 三个后台图表都从这张表来：
+ *   折线图   → 每日 PV / UV（traffic）
+ *   饼图左   → 设备占比（deviceTypes）
+ *   饼图右   → 内容类型占比（pageTypes）
  */
 
 /** 把 path 归类成「内容类型」。想加类型就在这里加一行 CASE。 */
@@ -22,52 +27,84 @@ const TYPE_CASE = `
 `
 
 /**
- * 从 User-Agent 判断设备类型：mobile / pc / unknown。
- *
- * 为什么在服务端判断而不是前端传：
- *   ① 前台上报接口只需要传 path，不用改一行代码；
- *   ② 判断逻辑只有一份，以后想调整（比如把平板单列）不用前后端一起改。
- *
- * 只做粗分类，不引 ua-parser 之类的库 —— 个人博客的饼图不需要那么精确。
+ * 算 UV 只需要「区分不同访客」，不需要知道他是谁，所以存 IP 的哈希。
+ * 加盐是为了防止有人拿常见的 IPv4 段反查表把哈希还原成 IP。
  */
-const detectDevice = (ua) => {
-  const s = String(ua || '')
-  if (!s) return 'unknown'
+const IP_SALT = process.env.IP_SALT
 
-  // 爬虫 / 脚本访问：不是真实设备，归到 unknown，别污染「移动端/电脑端」
-  if (/bot|crawler|spider|slurp|bingpreview|headless|curl\/|wget|python-requests/i.test(s)) {
-    return 'unknown'
-  }
-
-  // 手机 + 平板都算移动端（iPad 的 UA 里没有 Mobile 字样，但它是移动设备）
-  if (/iphone|ipad|ipod|android|mobile|blackberry|windows phone|opera mini|harmonyos/i.test(s)) {
-    return 'mobile'
-  }
-
-  // 桌面系统
-  if (/windows nt|macintosh|x11|cros|linux/i.test(s)) return 'pc'
-
-  return 'unknown'
+const hashIp = (ip) => {
+  if (!ip) return null
+  return crypto
+    .createHash('sha256')
+    .update(String(ip) + IP_SALT)
+    .digest('hex')
 }
 
 const statsController = {
   /**
    * 记一次访问。前台每次切页调一次。
-   * 公开接口（访客没有登录态），所以只收 path，设备从请求头自己判断，
-   * 不落库任何能定位到个人的信息（不存 IP、不存 UA 原文）。
+   *
+   * 公开接口（访客没有登录态），所以只收 path；
+   * 设备和 IP 都由服务端从请求头自己判断，IP 存的是哈希不是明文。
    */
   visit: (req, res) => {
     const path = String(req.body?.path || '').slice(0, 200)
     if (!path.startsWith('/')) return fail(res, 400, 'path 不合法')
 
     const device = detectDevice(req.headers['user-agent'])
+    const ipHash = hashIp(clientIp(req))
 
-    pool.query('INSERT INTO page_views (path, device) VALUES ($1, $2);', [path, device], (err) => {
-      if (err) {
-        console.error('[visit]', err)
-        return fail(res, 500, '记录失败')
+    pool.query(
+      'INSERT INTO page_views (path, device, ip_hash) VALUES ($1, $2, $3);',
+      [path, device, ipHash],
+      (err) => {
+        if (err) {
+          console.error('[visit]', err)
+          return fail(res, 500, '记录失败')
+        }
+        ok(res, null, 'ok')
       }
-      ok(res, null, 'ok')
+    )
+  },
+
+  /**
+   * 后台折线图：按天统计浏览量和访客数。
+   * body: { range: 'week' | 'month' }
+   *
+   * 返回：[{ label: '12-08', pv: 12, uv: 3 }, ...]
+   *
+   * 两个要点：
+   *   ① 用 generate_series 把区间里每一天都补齐 —— 否则没有访问的那天会整天消失，
+   *      x 轴的日期就会跳着走（12-01 后面直接是 12-05），看起来像数据坏了；
+   *   ② uv 用 COUNT(DISTINCT ip_hash)，历史数据没有 ip_hash（NULL）不计入 UV，
+   *      但仍然计入 PV —— 这是诚实的：那段时间确实不知道是谁。
+   */
+  traffic: (req, res) => {
+    const days = req.body?.range === 'month' ? 30 : 7
+
+    const _sql = `
+      WITH days AS (
+        SELECT (CURRENT_DATE - (n || ' day')::interval)::date AS day
+        FROM generate_series($1::int - 1, 0, -1) AS n
+      )
+      SELECT
+        to_char(d.day, 'MM-DD')        AS label,
+        COUNT(v.id)::int               AS pv,
+        COUNT(DISTINCT v.ip_hash)::int AS uv
+      FROM days d
+      LEFT JOIN page_views v
+        ON v.created_at >= d.day
+       AND v.created_at <  d.day + 1
+      GROUP BY d.day
+      ORDER BY d.day;
+    `
+
+    pool.query(_sql, [days], (err, result) => {
+      if (err) {
+        console.error('[traffic]', err)
+        return fail(res, 500, '统计失败')
+      }
+      ok(res, result.rows)
     })
   },
 

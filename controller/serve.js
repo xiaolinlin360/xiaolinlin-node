@@ -132,6 +132,7 @@ const serve = {
 
   // 访问统计
   recordVisit: statsController.visit,
+  getTraffic: statsController.traffic,
   getPageTypes: statsController.pageTypes,
   getDeviceTypes: statsController.deviceTypes,
 

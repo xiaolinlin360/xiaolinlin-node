@@ -485,6 +485,13 @@ export const recordVisit = (app) => {
   })
 }
 
+//访问统计：后台总览页的访问量折线图（每日 PV / UV，需要登录）
+export const getTraffic = (app) => {
+  app.post('/stats/traffic', auth, requireAdmin, (req, res) => {
+    serve.getTraffic(req, res)
+  })
+}
+
 //访问统计：后台总览页的设备饼图（需要登录）
 export const getDeviceTypes = (app) => {
   app.post('/stats/devices', auth, requireAdmin, (req, res) => {
