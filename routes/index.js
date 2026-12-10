@@ -485,7 +485,14 @@ export const recordVisit = (app) => {
   })
 }
 
-//访问统计：后台总览页的饼图（需要登录）
+//访问统计：后台总览页的设备饼图（需要登录）
+export const getDeviceTypes = (app) => {
+  app.post('/stats/devices', auth, requireAdmin, (req, res) => {
+    serve.getDeviceTypes(req, res)
+  })
+}
+
+//访问统计：后台总览页的内容类型饼图（需要登录）
 export const getPageTypes = (app) => {
   app.post('/stats/pageTypes', auth, requireAdmin, (req, res) => {
     serve.getPageTypes(req, res)

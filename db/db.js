@@ -169,12 +169,13 @@ const dbTables = {
   `,
 
   // 访问明细：前台每打开一个页面就记一行。
-  // 只存 path，不存 IP / UA / referer —— 个人博客统计「内容类型占比」「每日趋势」够用了。
-  // 以后想加设备、来源，直接加列即可，不用动这张表的语义。
+  // 只存 path / device，不存 IP / UA 原文 / referer —— 个人博客统计够用了。
+  // device 由服务端从 User-Agent 头解析：mobile / pc / unknown
   page_views: `
     CREATE TABLE IF NOT EXISTS page_views (
         id UUID PRIMARY KEY DEFAULT gen_random_uuid (),
         path TEXT NOT NULL,               -- /article/xxx、/gallery、/guestbook ...
+        device TEXT NOT NULL DEFAULT 'unknown',  -- mobile / pc / unknown
         created_at TIMESTAMP DEFAULT NOW()
     );
   `,
@@ -209,6 +210,12 @@ export const create = async () => {
   // 分片上传靠内容指纹做秒传，老库没有这列，这里补一条可以重复执行的迁移
   await pool.query('ALTER TABLE files ADD COLUMN IF NOT EXISTS hash VARCHAR(160);')
   await pool.query('ALTER TABLE files ALTER COLUMN hash TYPE VARCHAR(160);')
+
+  // 访问统计要区分设备，老库的 page_views 没有 device 列，同样用幂等迁移补上。
+  // 已有的历史数据默认算 unknown（那段时间确实不知道是什么设备）
+  await pool.query(
+    "ALTER TABLE page_views ADD COLUMN IF NOT EXISTS device TEXT NOT NULL DEFAULT 'unknown';"
+  )
 
   console.log('所有表创建完成')
 }

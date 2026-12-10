@@ -133,6 +133,7 @@ const serve = {
   // 访问统计
   recordVisit: statsController.visit,
   getPageTypes: statsController.pageTypes,
+  getDeviceTypes: statsController.deviceTypes,
 
   // 冒烟用的探针接口，确认服务活着
   v3pz: (req, res) => {
