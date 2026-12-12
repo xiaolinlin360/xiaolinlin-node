@@ -1,7 +1,7 @@
 import { config } from './config/default.js'
 import express from 'express'
 import cors from 'cors'
-import * as routes from './routes/index.js'
+import { registerRoutes } from './routes/register.js'
 import { create } from './db/db.js'
 import { DATA_DIR } from './config/data.js'
 import util from 'node:util'
@@ -46,12 +46,12 @@ app.use('/data', express.static(DATA_DIR, { fallthrough: false }))
 app.use(express.json())
 app.use(express.urlencoded({ extended: true })) // 解析表单数据
 
-// 路由
-Object.values(routes).forEach((register) => {
-  if (typeof register === 'function') {
-    register(app)
-  }
-})
+// ---------- 路由 ----------
+// 声明式路由：routes/manifest.js（普通接口 + agent 工具的定义）
+//            routes/agentRoutes.js（agent 自己的 4 条，单独放是为了避开循环依赖）
+// 一份数据同时供「HTTP 接口」和「agent 工具」使用，不再有第二套手写注册。
+registerRoutes(app)
+
 app.listen(port, () => {
   console.log(`服务器启动成功，监听端口：${port}`)
 })

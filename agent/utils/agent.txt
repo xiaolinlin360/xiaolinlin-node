@@ -1,0 +1,27 @@
+用户消息
+   │
+   ▼
+Agent (LLM) ── 看得到 10 个"分发器工具"(article / notes / ... / user)
+   │
+   ├─ 不确定参数 ──► article({ action: 'list' }) ──► 返回该类操作清单+参数
+   │
+   └─ 确定 ─────► article({ action: 'getTotalArticle', args: {...} })
+                        │
+                        ▼
+                   makeGroupedTools 里的 async 函数
+                        │
+              ┌─────────┴──────────┐
+              │                    │
+        写操作 && 未确认         读操作 / 已确认
+              │                    │
+              ▼                    ▼
+     返回 { [PENDING_FLAG]:true }  callApi(path, args, user)
+     (runAgentStream 转成确认卡片)    │
+                                    ▼
+                         生成 JWT → fetch 本地 REST 接口
+                                    │
+                                    ▼
+                         接口中间件校验权限 → 返回 data
+                                    │
+                                    ▼
+                         LLM 拿到 JSON 继续推理/回复

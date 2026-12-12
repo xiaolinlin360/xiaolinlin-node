@@ -3,22 +3,30 @@ import { z } from 'zod'
 import { config } from '../config/default.js'
 import { generateToken } from '../lib/jwt.js'
 import { PENDING_FLAG } from './utils/messages.js'
+import { toolRoutes } from '../routes/manifest.js'
 
 /**
- * 工具注册表。
+ * 工具表 —— 从 routes/manifest.js 自动生成。
  *
- * 用框架的 tool() + zod 定义：name / description / schema 一次写完，
- * 参数校验和 JSON Schema 生成都由框架负责，不用手写 parameters。
+ * 两种模式，用 .env 的 AGENT_TOOL_MODE 切换：
  *
- * 两个关键约定：
- *   1. 工具内部用「当前登录用户本人」的身份调自己的接口 —— 权限仍然由接口把关；
- *   2. 写操作在 allowWrite=false 时不执行，回一条带 pendingApproval 的标记，
- *      由 agent/runAgentStream.js 转成「等你确认」，绝不静默改库。
+ *   grouped（默认）：按第一段路径分组，每类只暴露一个「分发器」工具
+ *     模型先 article({ action: 'list' }) 看到这一类有哪些操作和参数，
+ *     再 article({ action: 'getTotalArticle' }) 真正调用。
+ *     好处：工具数从 44 降到 10，每轮省下大量 token。
+ *
+ *   flat：每个接口都直接变成一个独立工具（44 个）
+ *     好处：每个工具有完整 zod schema，参数校验更严、模型不容易传错。
+ *     坏处：定义每轮全量发送很贵，工具太多时选择准确率也会下降。
+ *
+ * 为什么分组模式要这么绕：LangChain 的 createAgent 在创建那一刻就冻结了工具列表，
+ * 运行期间没法动态「加装」子工具。所以用「一个分发器 + action 参数」模拟两级导航。
  */
 
 const BASE = `http://127.0.0.1:${config.port}`
 
-const api = async (path, body, user) => {
+/** 用当前登录用户的身份调自己的接口（权限仍由接口上的中间件把关） */
+const callApi = async (path, body, user) => {
   const { id, name, permission } = user
   const token = generateToken(id, name, permission)
 
@@ -33,185 +41,198 @@ const api = async (path, body, user) => {
   return json.data
 }
 
+/** 完整工具名：/article/getTotalArticle → article_getTotalArticle */
+const fullName = (route) => route.tool.name ?? route.path.replace(/^\//, '').replace(/\//g, '_')
+
+/** 分组键：取路径第一段 → article */
+const groupKey = (route) => route.path.split('/')[1]
+
 /**
- * 每次请求现造一套工具：把 user 和 allowWrite 闭包进去。
- * 这样工具不需要从运行时上下文里翻身份，也不会把上一次请求的权限带进来。
+ * 一个子操作的所有「可接受名字」。
+ *
+ * 为什么要有多个：工具名和路径尾段可能不一致，例如
+ *   /stats/traffic  →  工具名 stats_getTraffic  →  路径尾段 traffic
+ * 模型可能写 getTraffic、也可能写 traffic，两个都得认，否则它会莫名其妙失败。
  */
-export const makeTools = ({ user, allowWrite = false }) => [
-  tool(
-    async ({ pageSize }) => {
-      const data = await api('/article/getArticle', { pageNum: 1, pageSize: pageSize ?? 10 }, user)
-      return JSON.stringify({
-        articles: data.articles.map((article) => ({
-          id: article.id,
-          title: article.title,
-          state: article.state ? '已发布' : '草稿',
-          created_at: article.created_at,
-        })),
-      })
-    },
-    {
-      name: 'list_articles',
-      description:
-        '列出最近的博客文章，只给 id / 标题 / 状态 / 时间，不含正文。不知道文章 id 时先调这个找。',
-      schema: z.object({
-        pageSize: z.number().int().min(1).max(30).optional().describe('要几条，默认 10，最多 30'),
-      }),
-    }
-  ),
-
-  tool(
-    async ({ id }) => JSON.stringify(await api('/article/getArticleDetail', { id }, user)),
-    {
-      name: 'get_article',
-      description:
-        '按 id 读取一篇文章的完整内容（含正文和附件）。这是只读操作；改文章之前必须先读一次。',
-      schema: z.object({
-        id: z.string().describe('文章 id（uuid）'),
-      }),
-    }
-  ),
-
-  tool(
-    async ({ id, title, introduce, content, state }) => {
-      // 只记「调用方真的传了」的字段（zod 没传就是 undefined），方便回报改了哪些
-      const changed = [
-        ['title', title],
-        ['introduce', introduce],
-        ['content', content],
-        ['state', state],
-      ]
-        .filter(([, value]) => value !== undefined)
-        .map(([key]) => key)
-
-      // 写操作没被批准：不落库，回一条标记，让 stream.js 去要确认
-      if (!allowWrite) {
-        return JSON.stringify({
-          [PENDING_FLAG]: true,
-          tool: 'update_article',
-          args: { id, title, introduce, content, state },
-        })
-      }
-
-      // 编辑接口是「全量覆盖」，所以先读出来，把要改的字段盖上去再整份提交
-      const current = await api('/article/getArticleDetail', { id }, user)
-      const next = {
-        id: current.id,
-        title: title ?? current.title,
-        introduce: introduce ?? current.introduce,
-        content: content ?? current.content,
-        subset_id: current.subset_id,
-        cover_file_id: current.cover_file_id || null,
-        attachment_ids: (current.attachments || []).map((file) => file.id),
-        state: state ?? current.state,
-      }
-      await api('/article/updateArticle', next, user)
-
-      return JSON.stringify({ ok: true, id: current.id, title: next.title, changed })
-    },
-    {
-      name: 'update_article',
-      description:
-        '修改一篇文章的标题 / 简介 / 正文 / 发布状态。这是写操作，会真实写库；' +
-        '调用前必须已经用 get_article 读过原文，只传要改的字段。',
-      schema: z.object({
-        id: z.string().describe('文章 id（uuid）'),
-        title: z.string().optional().describe('新标题，不传则不改'),
-        introduce: z.string().optional().describe('新简介，不传则不改'),
-        content: z.string().optional().describe('新正文，不传则不改'),
-        state: z.boolean().optional().describe('true 发布 / false 存草稿，不传则不改'),
-      }),
-    }
-  ),
-]
-
-/* ============================================================================
- * 下面是 LangChain 改造前的手写版：自己维护 { name, description, parameters, run }
- * 四件套，parameters 是手写的 JSON Schema 原文。
- * 注释保留，作为「知道框架在替你做什么」的留档。
- * 注意：这段返回的是普通对象 / OpenAI 形状的消息，而现在的 stream.js 和数据库
- * 用的是 LangChain 的 { type, data } 形状，两者已不通用，仅作参考。
- * ============================================================================
-
-const BASE = `http://127.0.0.1:${config.port}`
-
-const api = async (path, body, ctx) => {
-  const { id, name, permission } = ctx.user
-  const token = generateToken(id, name, permission)
-
-  const res = await fetch(BASE + path, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-    body: JSON.stringify(body || {}),
-  })
-
-  const json = await res.json()
-  if (json.code !== 200) throw new Error(json.message || `接口 ${path} 调用失败`)
-  return json.data
+const aliases = (route) => {
+  const full = fullName(route)
+  const key = groupKey(route)
+  const list = new Set([full, route.path.split('/').pop()])
+  if (full.startsWith(`${key}_`)) list.add(full.slice(key.length + 1))
+  return list
 }
 
-export const tools = [
-  {
-    name: 'list_articles',
-    description: '列出最近的博客文章，只给 id / 标题 / 状态 / 时间，不含正文。',
-    parameters: {
-      type: 'object',
-      properties: { pageSize: { type: 'integer', description: '要几条，默认 10，最多 30' } },
-    },
-    run: async (args, ctx) => {
-      const pageSize = Math.min(Number(args.pageSize) || 10, 30)
-      const data = await api('/article/getArticle', { pageNum: 1, pageSize }, ctx)
-      return {
-        articles: data.articles.map((article) => ({
-          id: article.id,
-          title: article.title,
-          state: article.state ? '已发布' : '草稿',
-          created_at: article.created_at,
-        })),
-      }
-    },
-  },
-  {
-    name: 'get_article',
-    description: '按 id 读取一篇文章的完整内容。改之前必须先读一次。',
-    parameters: {
-      type: 'object',
-      properties: { id: { type: 'string', description: '文章 id（uuid）' } },
-      required: ['id'],
-    },
-    run: async (args, ctx) => api('/article/getArticleDetail', { id: args.id }, ctx),
-  },
-  {
-    name: 'update_article',
-    description: '修改文章的标题/简介/正文/发布状态。写操作，会真实写库。',
-    write: true,
-    parameters: {
-      type: 'object',
-      properties: {
-        id: { type: 'string' },
-        title: { type: 'string' },
-        introduce: { type: 'string' },
-        content: { type: 'string' },
-        state: { type: 'boolean' },
+/** 展示用主名字：优先取「去掉分组前缀的工具名」，那是模型最容易猜中的写法 */
+const shortName = (route) => {
+  const full = fullName(route)
+  const key = groupKey(route)
+  return full.startsWith(`${key}_`) ? full.slice(key.length + 1) : route.path.split('/').pop()
+}
+
+/** 每一类的中文说明，写不清楚模型就选不对类 */
+const GROUP_INFO = {
+  article: ['文章', '博客文章的查询、新建、修改、删除、设置标签'],
+  notes: ['随笔', '随笔（短笔记）的查询与增删改'],
+  gallerys: ['相册', '相册（图库）的查询与增删改'],
+  labels: ['标签', '标签的查询与增删改'],
+  subsets: ['分组', '内容大类（category）和分组（subset）的查询与增删改'],
+  messages: ['私信', '用户私信的查询与标记已读'],
+  guestbooks: ['留言板', '访客留言的查询、回复与删除'],
+  files: ['文件', '已上传文件的查询和磁盘占用统计（不支持上传）'],
+  stats: ['访问统计', '访问量趋势、设备分布、内容类型占比'],
+  user: ['用户', '当前用户资料、用户列表'],
+}
+
+/** 把一个 zod schema 压成一行参数说明，给 list 命令用 */
+const describeParams = (schema) => {
+  if (!schema) return '无参数'
+
+  let json
+  try {
+    json = z.toJSONSchema(schema)
+  } catch {
+    return '（参数结构无法解析）'
+  }
+
+  const props = json.properties || {}
+  const required = new Set(json.required || [])
+  const keys = Object.keys(props)
+  if (keys.length === 0) return '无参数'
+
+  return keys
+    .map((key) => {
+      const prop = props[key] || {}
+      const type = prop.type || (prop.anyOf ? 'any' : 'value')
+      const mark = required.has(key) ? '' : '?'
+      const desc = prop.description ? ` ${prop.description}` : ''
+      return `${key}${mark}: ${type}${desc}`.trim()
+    })
+    .join('; ')
+}
+
+/** list 命令的返回：这一类有哪些操作、各自要什么参数 */
+const listText = (groupName, groupRoutes) => {
+  const [title] = GROUP_INFO[groupName] ?? [groupName]
+
+  const lines = groupRoutes.map((route) => {
+    const flag = route.tool.write ? '写操作 / 需确认' : '只读'
+    return `- ${shortName(route)}（${flag}）参数: ${describeParams(route.tool.schema)}`
+  })
+
+  return [
+    `【${title}】这一类共 ${groupRoutes.length} 个操作：`,
+    ...lines,
+    '',
+    `调用方式：{ action: '操作名', args: { 参数 } }`,
+  ].join('\n')
+}
+
+/** 按第一段路径把工具路由分组 */
+const groupTools = () => {
+  const groups = new Map()
+  for (const route of toolRoutes) {
+    const key = groupKey(route)
+    if (!groups.has(key)) groups.set(key, [])
+    groups.get(key).push(route)
+  }
+  return groups
+}
+
+/** 分组模式：每类一个分发器工具，参数统一是 { action, args } */
+const makeGroupedTools = ({ user, allowWrite }) =>
+  [...groupTools().entries()].map(([groupName, groupRoutes]) => {
+    const [title, desc] = GROUP_INFO[groupName] ?? [groupName, `${groupName} 相关接口`]
+
+    return tool(
+      async ({ action, args }) => {
+        // 不传 action 或传 list：把这一类的操作清单交出去
+        if (!action || action === 'list') return listText(groupName, groupRoutes)
+
+        // 子操作：全名、去前缀的名字、路径尾段，三种写法都认
+        const target = groupRoutes.find((route) => aliases(route).has(action))
+
+        if (!target) {
+          return (
+            `没有这个操作：${action}。` +
+            `可用的有：${groupRoutes.map(shortName).join(', ')}。` +
+            `也可以先调 { action: 'list' } 查看全部说明。`
+          )
+        }
+
+        const spec = target.tool
+        const safeArgs = args ?? {}
+
+        // 写操作没被批准：不落库，回标记，由 runAgentStream 转成「等用户确认」
+        if (spec.write && !allowWrite) {
+          return JSON.stringify({
+            [PENDING_FLAG]: true,
+            // 显示用完整名字（article_updateArticle），用户点确认时看得清
+            tool: fullName(target),
+            // 这里放内层参数，确认卡片上展示的就是「到底要改什么」
+            args: safeArgs,
+          })
+        }
+
+        if (spec.run) return spec.run(safeArgs, { user, callApi })
+
+        return JSON.stringify(await callApi(target.path, safeArgs, user))
       },
-      required: ['id'],
-    },
-    run: async (args, ctx) => {
-      const current = await api('/article/getArticleDetail', { id: args.id }, ctx)
-      const next = {
-        id: current.id,
-        title: args.title ?? current.title,
-        introduce: args.introduce ?? current.introduce,
-        content: args.content ?? current.content,
-        subset_id: current.subset_id,
-        cover_file_id: current.cover_file_id || null,
-        attachment_ids: (current.attachments || []).map((file) => file.id),
-        state: args.state ?? current.state,
+      {
+        name: groupName,
+        description:
+          `处理「${title}」相关的操作：${desc}。` +
+          // 把操作名直接列在描述里：模型对「无参数」的操作可以跳过 list 直接调，
+          // 省掉一轮往返。参数细节仍然要 list 才拿得到。
+          `可用操作：${groupRoutes.map(shortName).join(' / ')}。` +
+          `参数不确定时先调 ${groupName}({ action: 'list' }) 查看每个操作的参数；` +
+          `确定的话直接调 ${groupName}({ action: '操作名', args: { 参数 } })。` +
+          `写操作会等你确认后才真正执行。`,
+        schema: z.object({
+          action: z
+            .string()
+            .describe("操作名。传 'list' 查看这一类有哪些操作和参数"),
+          args: z
+            .record(z.string(), z.any())
+            .optional()
+            .describe('该操作的参数对象，参数名见 action=list 的输出'),
+        }),
       }
-      await api('/article/updateArticle', next, ctx)
-      const changed = Object.keys(args).filter((key) => key !== 'id')
-      return { ok: true, id: current.id, title: next.title, changed }
-    },
-  },
-]
-   ========================================================================== */
+    )
+  })
+
+/** 扁平模式：每个接口一个独立工具，参数校验更严但更贵 */
+const makeFlatTools = ({ user, allowWrite }) =>
+  toolRoutes.map((route) => {
+    const spec = route.tool
+    const name = fullName(route)
+
+    return tool(
+      async (args) => {
+        if (spec.write && !allowWrite) {
+          return JSON.stringify({ [PENDING_FLAG]: true, tool: name, args })
+        }
+        if (spec.run) return spec.run(args, { user, callApi })
+        return JSON.stringify(await callApi(route.path, args, user))
+      },
+      {
+        name,
+        description: spec.description,
+        schema: spec.schema ?? z.object({}),
+      }
+    )
+  })
+
+/**
+ * 入口：每次请求现造一套工具，把 user 和 allowWrite 闭包进去。
+ *
+ * 这不是内存泄漏 —— 工具对象随请求创建、随请求回收。
+ * 真正会漏的是「往模块级数组里不断 push」那种写法，这里没有。
+ *
+ * 模式由 AGENT_TOOL_MODE 决定：flat（44 个独立工具）/ 其它任何值 = grouped（10 个分发器）。
+ */
+export const makeTools = ({ user, allowWrite = false }) => {
+  const mode = process.env.AGENT_TOOL_MODE === 'flat' ? 'flat' : 'grouped'
+  return mode === 'flat'
+    ? makeFlatTools({ user, allowWrite })
+    : makeGroupedTools({ user, allowWrite })
+}

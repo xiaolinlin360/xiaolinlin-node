@@ -6,6 +6,14 @@ const subsetController = {
   getSubset: (req, res, next) => {
     const category_id = req.body.category_id
     const keyword = req.body.keyword
+
+    // category_id 是这里的必需条件：少了它 SQL 会变成 WHERE category_id = NULL，
+    // 永远查不到东西。以前是静默返回空数组，前端和 agent 都会误以为「这个大类下没有分组」，
+    // 所以明确报 400。
+    if (!category_id) {
+      return fail(res, 400, 'category_id 不能为空')
+    }
+
     let _sql = 'SELECT * FROM subsets WHERE category_id = $1'
     let queryParams = [category_id]
 
