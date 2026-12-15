@@ -25,7 +25,7 @@ import { toolRoutes } from '../routes/manifest.js'
 
 const BASE = `http://127.0.0.1:${config.port}`
 
-/** 用当前登录用户的身份调自己的接口（权限仍由接口上的中间件把关） */
+/** 用当前登录用户的身份调自己的接口fetch（权限仍由接口上的中间件把关） */
 const callApi = async (path, body, user) => {
   const { id, name, permission } = user
   const token = generateToken(id, name, permission)
@@ -160,7 +160,8 @@ const makeGroupedTools = ({ user, allowWrite }) =>
         }
 
         const spec = target.tool
-        const safeArgs = args ?? {}
+        const input = args ?? {}
+        const safeArgs = spec.validateGroupedArgs ? spec.schema.parse(input) : input
 
         // 写操作没被批准：不落库，回标记，由 runAgentStream 转成「等用户确认」
         if (spec.write && !allowWrite) {
@@ -188,9 +189,7 @@ const makeGroupedTools = ({ user, allowWrite }) =>
           `确定的话直接调 ${groupName}({ action: '操作名', args: { 参数 } })。` +
           `写操作会等你确认后才真正执行。`,
         schema: z.object({
-          action: z
-            .string()
-            .describe("操作名。传 'list' 查看这一类有哪些操作和参数"),
+          action: z.string().describe("操作名。传 'list' 查看这一类有哪些操作和参数"),
           args: z
             .record(z.string(), z.any())
             .optional()

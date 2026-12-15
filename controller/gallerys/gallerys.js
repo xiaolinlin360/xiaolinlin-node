@@ -1,5 +1,5 @@
 import pool from '../../db/db.js'
-import { validateGalleryBody } from './utils/validateGalleryBody.js'
+import { galleryUpdateSchema, validateGalleryBody } from './utils/validateGalleryBody.js'
 import { attachPhotos } from './utils/attachPhotos.js'
 
 const galleryController = {
@@ -150,29 +150,45 @@ const galleryController = {
 
   // 编辑图库
   updateGallery: async (req, res) => {
-    const { id } = req.body
-    if (!id) return res.status(400).json({ code: 400, message: '图库 id 不能为空', data: null })
-
-    const errMsg = validateGalleryBody(req.body)
-    if (errMsg) return res.status(400).json({ code: 400, message: errMsg, data: null })
-
-    const { title, subset_id } = req.body
-    const photo_ids = Array.isArray(req.body.photo_ids) ? req.body.photo_ids.filter(Boolean) : []
+    const parsed = galleryUpdateSchema.safeParse(req.body)
+    if (!parsed.success) {
+      return res.status(400).json({ code: 400, message: parsed.error.issues[0].message, data: null })
+    }
+    const { id, title, subset_id, photo_ids } = parsed.data
+    const values = [id]
+    const fields = []
+    if (title !== undefined) {
+      values.push(title)
+      fields.push(`title = $${values.length}`)
+    }
+    if (subset_id !== undefined) {
+      values.push(subset_id)
+      fields.push(`subset_id = $${values.length}`)
+    }
 
     const client = await pool.connect()
     try {
       await client.query('BEGIN')
 
-      const result = await client.query(
-        'UPDATE gallerys SET title = $1, subset_id = $2 WHERE id = $3 RETURNING id;',
-        [title.trim(), subset_id, id]
-      )
+      // 只修改照片时也锁定相册，避免并发替换列表时交错执行。
+      const sql = fields.length
+        ? `UPDATE gallerys SET ${fields.join(', ')} WHERE id = $1 RETURNING id;`
+        : 'SELECT id FROM gallerys WHERE id = $1 FOR UPDATE;'
+      const result = await client.query(sql, values)
       if (result.rowCount === 0) {
         await client.query('ROLLBACK')
         return res.status(404).json({ code: 404, message: '图库不存在', data: null })
       }
 
-      await attachPhotos(client, id, photo_ids)
+      // 省略照片列表时保留关联，显式传 [] 才清空。
+      if (photo_ids !== undefined) {
+        const ids = [...new Set(photo_ids.map(photoId => photoId.toLowerCase()))]
+        const attached = await attachPhotos(client, id, ids)
+        if (attached !== ids.length) {
+          await client.query('ROLLBACK')
+          return res.status(400).json({ code: 400, message: '部分照片不存在', data: null })
+        }
+      }
       await client.query('COMMIT')
 
       res.status(200).json({ code: 200, message: '图库更新成功', data: { id } })

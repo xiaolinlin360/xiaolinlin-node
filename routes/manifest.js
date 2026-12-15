@@ -20,6 +20,7 @@ import labelController from '../controller/label/labels.js'
 import fileController from '../controller/file/file.js'
 import uploadController from '../controller/file/upload.js'
 import galleryController from '../controller/gallerys/gallerys.js'
+import { galleryUpdateFields } from '../controller/gallerys/utils/validateGalleryBody.js'
 import notesController from '../controller/notes/notes.js'
 import statsController from '../controller/stats/stats.js'
 
@@ -37,6 +38,7 @@ import statsController from '../controller/stats/stats.js'
  *     ├ name         工具名。不写就由 path 自动推导（/user/getUsers → user_getUsers）
  *     ├ description  给模型看：「什么时候该用我」（必填，要手写，这是唯一自动化不了的部分）
  *     ├ schema       zod 参数校验，不写就当空对象
+ *     ├ validateGroupedArgs  分组模式也在审批前和执行前校验子操作参数
  *     ├ write: true  标记为写操作 → 自动进审批闸门，用户点确认才执行
  *     └ run(args, ctx) 参数形状对不上 / 需要瘦身响应时的兜底实现
  *
@@ -703,12 +705,12 @@ export const routes = [
     handler: galleryController.updateGallery,
     tool: {
       name: 'gallerys_updateGallery',
-      description: '修改相册标题或所属分组。写操作。',
-      schema: z.object({
-        id: z.string().describe('相册 id'),
-        title: z.string().describe('相册标题'),
-        subset_id: z.string().describe('所属分组 id'),
-      }),
+      description: '修改相册标题或所属分组，只传要改的字段，保留原有照片。写操作。',
+      schema: z.strictObject(galleryUpdateFields).refine(
+        ({ title, subset_id }) => title !== undefined || subset_id !== undefined,
+        '请提供新标题或新分组'
+      ),
+      validateGroupedArgs: true,
       write: true,
     },
   },
