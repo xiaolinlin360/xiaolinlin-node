@@ -1,86 +1,77 @@
 import crypto from 'node:crypto'
+import { z } from 'zod'
 import pool from '../../db/db.js'
 import { ok, fail } from '../../lib/respond.js'
-import { runAgentStream } from '../../agent/runAgentStream.js'
+import {
+  deleteCheckpoint,
+  runAgentStream,
+  snapshotOf,
+  viewOf,
+  withSession,
+} from '../../agent/runAgentStream.js'
+import { legacyMessages } from '../../agent/utils/messages.js'
 import { openSse } from './utils/sse.js'
 import { saveMessages } from './utils/saveMessages.js'
 
-/**
- * AI 助手的接口层。
- *
- * 这一层只管三件事：读请求、走 SSE、落库。
- * 模型和工具怎么跑，全在 agent/runAgentStream.js 里，这里一行都不掺和。
- *
- *   POST /agent/chat/stream   → chat      （SSE 流式，唯一对话入口）
- *   POST /agent/sessions      → sessions  （会话列表）
- *   POST /agent/messages      → messages  （某个会话的全部消息）
- *   POST /agent/deleteSession → remove    （删掉一次对话）
- */
+const sid = z.guid().toLowerCase()
+const request = z.union([
+  z.strictObject({ sessionId: sid.optional(), message: z.string().trim().min(1) }),
+  z.strictObject({ sessionId: sid, actionId: sid, decision: z.enum(['approve', 'reject']) }),
+  z.strictObject({ sessionId: sid, retry: z.literal(true) }),
+])
+
+// 新会话以 checkpoint 为准，chat_msg 只做展示索引。旧会话首次续聊时从服务端导入。
+// 老版本没有审批凭据的悬空调用只保留文字，绝不把它当作新审批。
+async function load(ctx) {
+  const state = await snapshotOf(ctx)
+  const params = [ctx.sessionId, ctx.user.id]
+  if (!state.snapshot.values.messages) {
+    const { rows } = await ctx.db.query(
+      `SELECT type,content,tool_calls,tool_call_id FROM chat_msg
+       WHERE session_id=$1 AND user_id=$2 ORDER BY created_at,id`,
+      params
+    )
+    state.messages = legacyMessages(rows)
+  } else {
+    const { rows } = await ctx.db.query(
+      'SELECT COUNT(*)::int AS total FROM chat_msg WHERE session_id=$1 AND user_id=$2',
+      params
+    )
+    await saveMessages(...params, state.messages.slice(rows[0].total))
+  }
+  return state
+}
 
 const agentController = {
-  /**
-   * 流式对话。
-   *
-   * body：{ sessionId?, message?, history?, resumeToolId?, cancelToolId? }
-   *
-   * 一条请求会陆续推出这些事件：
-   *   start     开场，带 sessionId
-   *   token     模型吐字
-   *   step      开始调某个工具（带 id / 工具名 / 参数）
-   *   result    工具返回（带 id / 结果全文）
-   *   approval  模型想写库，停下来等用户确认
-   *   done      收尾，带完整 history
-   *   error     出错了
-   */
   chat: async (req, res) => {
     const { send } = openSse(res)
-    const {
-      sessionId,
-      message,
-      history = [],
-      resumeToolId = '',
-      cancelToolId = '',
-    } = req.body || {}
-    const sid = sessionId || crypto.randomUUID()
-    const user = req.user
-    // 拼历史：原来的历史 + 这一条新消息
-    const messages = [...history]
-    if (message) messages.push({ type: 'human', data: { content: message } })
-
-    send('start', { sessionId: sid })
-
     try {
-      const result = await runAgentStream({
-        messages,
-        user,
-        resumeToolId,
-        cancelToolId,
-        onEvent: send,
+      //检验格式准确性，并且拿到请求体中的会话id：sessionId
+      const parsed = request.safeParse(req.body)
+      if (!parsed.success) return send('error', { message: '请求格式无效，请刷新页面后重试' })
+      const body = parsed.data
+      //如果前端带了会话id就是旧会话，否则就生成一个新会话id
+      const sessionId = body.sessionId ?? crypto.randomUUID()
+      //给前端一个开始流的消息传递回去会话id
+      send('start', { sessionId })
+      const payload = await withSession(req.user, sessionId, async (ctx) => {
+        const state = await load(ctx)
+        const warning = await runAgentStream(ctx, body, state, send)
+        const latest = await load(ctx)
+        const view = await viewOf(ctx, latest, state)
+        for (const tool of view.pendingActions) send('approval', { tool })
+        return {
+          sessionId,
+          ...view,
+          warning,
+          status: view.pendingActions.length ? 'approval_required' : 'done',
+        }
       })
-
-      if (result.status === 'error') {
-        send('error', { message: result.message })
-        res.end()
-        return
-      }
-
-      // 落库：用户刚发的那条（harness 的 toSave 里不含它）+ 这轮新增的
-      const toSave = [
-        ...(message ? [{ type: 'human', data: { content: message } }] : []),
-        ...(result.toSave || []),
-      ]
-      if (toSave.length > 0) await saveMessages(sid, user.id, toSave)
-
-      send('done', {
-        sessionId: sid,
-        status: result.status,
-        reply: result.reply,
-        history: result.history,
-      })
-      res.end()
+      send('done', payload)
     } catch (err) {
-      console.error('[agentChat]', err)
-      send('error', { message: err?.message || '对话失败' })
+      console.error('[agentChat]', err.message)
+      send('error', { message: err.code ? '会话处理失败，请重新加载查看执行结果' : err.message })
+    } finally {
       res.end()
     }
   },
@@ -95,13 +86,13 @@ const agentController = {
            COUNT(*)::int     AS total,
            COALESCE(
              (SELECT content FROM chat_msg t
-              WHERE t.session_id = m.session_id AND t.type = 'human'
+              WHERE t.user_id = m.user_id AND t.session_id = m.session_id AND t.type = 'human'
               ORDER BY t.created_at LIMIT 1),
              '新会话'
            ) AS title
          FROM chat_msg m
          WHERE m.user_id = $1
-         GROUP BY m.session_id
+         GROUP BY m.user_id, m.session_id
          ORDER BY updated_at DESC
          LIMIT 50;`,
         [req.user.id]
@@ -113,62 +104,38 @@ const agentController = {
     }
   },
 
-  // 某个会话的全部消息：直接还原成 stored 形状给前端
   messages: async (req, res) => {
-    const { sessionId } = req.body || {}
-    if (!sessionId) return fail(res, 400, 'sessionId 不能为空')
-
+    const parsed = sid.safeParse(req.body?.sessionId)
+    if (!parsed.success) return fail(res, 400, '会话 id 无效')
     try {
-      const { rows } = await pool.query(
-        `SELECT type, content, tool_calls, tool_call_id
-         FROM chat_msg
-         WHERE session_id = $1 AND user_id = $2
-         ORDER BY created_at, id;`,
-        [sessionId, req.user.id]
-      )
-
-      const list = rows.map((row) => ({
-        type: row.type,
-        data: {
-          content: row.content ?? '',
-          ...(row.tool_calls ? { tool_calls: row.tool_calls } : {}),
-          ...(row.tool_call_id ? { tool_call_id: row.tool_call_id } : {}),
-        },
-      }))
-
-      // 上次可能停在「等审批」：末尾那条 ai 带 tool_calls 却没有 tool 结果，
-      // 直接喂回模型会违反协议，所以这里把它剔掉（库里留着，不影响别的）
-      const last = list[list.length - 1]
-      if (
-        last?.type === 'ai' &&
-        Array.isArray(last.data.tool_calls) &&
-        last.data.tool_calls.length
-      ) {
-        list.pop()
-      }
-
-      ok(res, { messages: list })
+      const payload = await withSession(req.user, parsed.data, async (ctx) => {
+        const state = await load(ctx)
+        return { messages: state.messages, ...(await viewOf(ctx, state)) }
+      })
+      ok(res, payload)
     } catch (err) {
-      console.error('[agentMessages]', err)
-      fail(res, 500, '查询会话消息失败')
+      fail(res, 409, err.code ? '加载会话失败' : err.message)
     }
   },
 
-  // 删掉一次对话（消息一起删）
   remove: async (req, res) => {
-    const { sessionId } = req.body || {}
-    if (!sessionId) return fail(res, 400, 'sessionId 不能为空')
-
+    const parsed = sid.safeParse(req.body?.sessionId)
+    if (!parsed.success) return fail(res, 400, '会话 id 无效')
     try {
-      const result = await pool.query(
-        'DELETE FROM chat_msg WHERE session_id = $1 AND user_id = $2;',
-        [sessionId, req.user.id]
-      )
-      if (result.rowCount === 0) return fail(res, 404, '会话不存在')
-      ok(res, { deleted: result.rowCount }, '会话已删除')
+      const deleted = await withSession(req.user, parsed.data, async (ctx) => {
+        await deleteCheckpoint(ctx)
+        const params = [ctx.sessionId, req.user.id]
+        await ctx.db.query('DELETE FROM agent_actions WHERE session_id=$1 AND user_id=$2', params)
+        const result = await ctx.db.query(
+          'DELETE FROM chat_msg WHERE session_id=$1 AND user_id=$2',
+          params
+        )
+        return result.rowCount
+      })
+      if (!deleted) return fail(res, 404, '会话不存在')
+      ok(res, { deleted }, '会话已删除')
     } catch (err) {
-      console.error('[agentDeleteSession]', err)
-      fail(res, 500, '删除会话失败')
+      fail(res, 409, err.code ? '删除会话失败' : err.message)
     }
   },
 }

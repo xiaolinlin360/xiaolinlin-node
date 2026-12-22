@@ -104,7 +104,8 @@ const articleController = {
       return fail(res, 400, '发布状态参数错误')
     }
     let _sql = 'UPDATE articles SET state = $1 WHERE id = $2 AND user_id = $3;'
-    pool.query(_sql, [data.state, data.id, user], (err, result) => {
+    const db = req.db ?? pool
+    db.query(_sql, [data.state, data.id, user], (err, result) => {
       if (err) {
         console.error('[updateArticleStatus]', err)
         return fail(res, 500, '数据库更新错误')
@@ -130,7 +131,8 @@ const articleController = {
       )
       DELETE FROM articles WHERE id IN (SELECT id FROM target_article);
     `
-    pool.query(_sql, [data.id, user], (err, result) => {
+    const db = req.db ?? pool
+    db.query(_sql, [data.id, user], (err, result) => {
       if (err) {
         console.error('[deleteArticle]', err)
         return fail(res, 500, '数据库删除错误')
@@ -187,10 +189,10 @@ const articleController = {
     if (!id) return fail(res, 400, '文章 id 不能为空')
 
     const ids = Array.isArray(label_ids) ? label_ids : []
-    const client = await pool.connect()
+    const client = req.db ?? (await pool.connect())
 
     try {
-      await client.query('BEGIN')
+      if (!req.db) await client.query('BEGIN')
       await client.query('DELETE FROM article_label WHERE article_id = $1', [id])
       if (ids.length > 0) {
         await client.query(
@@ -198,15 +200,15 @@ const articleController = {
           [id, ids]
         )
       }
-      await client.query('COMMIT')
+      if (!req.db) await client.query('COMMIT')
       ok(res, { id, label_ids: ids }, '标签已更新')
     } catch (err) {
-      await client.query('ROLLBACK')
+      if (!req.db) await client.query('ROLLBACK')
       if (err.code === '22P02') return fail(res, 400, 'id 格式不正确') // 传了不是 UUID 的 id
       console.error('[setArticleLabels]', err)
       fail(res, 500, '标签更新失败')
     } finally {
-      client.release()
+      if (!req.db) client.release()
     }
   },
 
@@ -257,7 +259,8 @@ const articleController = {
       WHERE a.id = $1${req.user ? '' : ' AND a.state = true'};
     `
 
-    pool.query(_sql, [id], (err, result) => {
+    const db = req.db ?? pool
+    db.query(_sql, [id], (err, result) => {
       if (err) {
         console.error('[getArticleDetail]', err)
         // 22P02 = 传了个不是 UUID 的 id
@@ -303,9 +306,9 @@ const articleController = {
       ? req.body.attachment_ids.filter(Boolean)
       : []
 
-    const client = await pool.connect()
+    const client = req.db ?? (await pool.connect())
     try {
-      await client.query('BEGIN')
+      if (!req.db) await client.query('BEGIN')
 
       const result = await client.query(
         `INSERT INTO articles (user_id, subset_id, title, introduce, content, cover_file_id, state)
@@ -316,11 +319,11 @@ const articleController = {
       const articleId = result.rows[0].id
 
       await attachFiles(client, articleId, attachment_ids)
-      await client.query('COMMIT')
+      if (!req.db) await client.query('COMMIT')
 
       ok(res, { id: articleId }, '文章创建成功')
     } catch (err) {
-      await client.query('ROLLBACK').catch(() => {})
+      if (!req.db) await client.query('ROLLBACK').catch(() => {})
       console.error('[insertArticle]', err)
       if (err.code === '23503') {
         return fail(res, 400, '分组或封面文件不存在')
@@ -330,7 +333,7 @@ const articleController = {
       }
       fail(res, 500, '数据库插入错误')
     } finally {
-      client.release()
+      if (!req.db) client.release()
     }
   },
 
@@ -349,9 +352,9 @@ const articleController = {
       ? req.body.attachment_ids.filter(Boolean)
       : []
 
-    const client = await pool.connect()
+    const client = req.db ?? (await pool.connect())
     try {
-      await client.query('BEGIN')
+      if (!req.db) await client.query('BEGIN')
 
       const result = await client.query(
         `UPDATE articles
@@ -363,16 +366,16 @@ const articleController = {
       )
 
       if (result.rowCount === 0) {
-        await client.query('ROLLBACK')
+        if (!req.db) await client.query('ROLLBACK')
         return fail(res, 404, '文章不存在或不属于当前用户')
       }
 
       await attachFiles(client, id, attachment_ids)
-      await client.query('COMMIT')
+      if (!req.db) await client.query('COMMIT')
 
       ok(res, { id }, '文章更新成功')
     } catch (err) {
-      await client.query('ROLLBACK').catch(() => {})
+      if (!req.db) await client.query('ROLLBACK').catch(() => {})
       console.error('[updateArticle]', err)
       if (err.code === '23503') {
         return fail(res, 400, '分组或封面文件不存在')
@@ -382,7 +385,7 @@ const articleController = {
       }
       fail(res, 500, '数据库更新错误')
     } finally {
-      client.release()
+      if (!req.db) client.release()
     }
   },
 }

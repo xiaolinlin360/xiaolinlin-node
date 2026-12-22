@@ -6,9 +6,6 @@
  * 就成了「内核 import 接口层」，以后想复用内核就得连 HTTP 那一套一起带上。
  */
 
-/** 工具拦下写操作时，回的那条标记里的关键字 */
-export const PENDING_FLAG = 'pendingApproval'
-
 /**
  * 工具结果最多往前端推多少字。
  * 前端那行可以点开看完整内容，所以这里要够多；
@@ -37,35 +34,27 @@ export const slim = (msg) => ({
   },
 })
 
-/** 状态快照：一个对象，里面有 messages 数组 */
-export const isState = (part) => part && !Array.isArray(part) && Array.isArray(part.messages)
-
-/** 消息碎片：[Message, 元信息] */
-export const isMessagePair = (part) =>
-  Array.isArray(part) && part.length === 2 && Boolean(part[0]?.constructor)
-
-/** 从历史里找出某次工具调用（恢复审批要用） */
-export const findToolCall = (messages, toolCallId) => {
-  for (const msg of messages) {
-    if (msg.type !== 'ai') continue
-    for (const call of msg.data?.tool_calls || []) {
-      if (call.id === toolCallId) return { id: call.id, name: call.name, args: call.args || {} }
+// 旧版 chat_msg 可能有未审批的工具调用或不完整的一组结果。
+// 完整的一组原样保留，其他记录转为只读说明，保持索引与旧消息一一对应。
+export function legacyMessages(rows) {
+  let pairedUntil = -1
+  return rows.map((row, index) => {
+    const data = { content: row.content ?? '' }
+    if (row.type === 'tool') {
+      if (index <= pairedUntil) return { type: 'tool', data: { ...data, tool_call_id: row.tool_call_id } }
+      return { type: 'ai', data: { content: '旧版工具记录（调用不完整）' } }
     }
-  }
-  return null
-}
-
-/**
- * 找出「发起这次调用的那条 ai」里所有的调用 id。
- *
- * 一条 ai 消息可能同时发了好几个工具调用（并发），协议要求每个都得有结果，
- * 缺一个模型就报 400 INVALID_TOOL_RESULTS。所以关闭/恢复时要按这个列表来。
- */
-export const toolCallIds = (messages, toolCallId) => {
-  const aiMsg = messages.find(
-    (msg) =>
-      msg.type === 'ai' && (msg.data?.tool_calls || []).some((item) => item.id === toolCallId)
-  )
-  const ids = (aiMsg?.data?.tool_calls || []).map((item) => item.id)
-  return ids.length > 0 ? ids : [toolCallId]
+    if (row.type === 'ai' && row.tool_calls?.length) {
+      const ids = new Set(row.tool_calls.map(call => call.id))
+      const results = rows.slice(index + 1, index + 1 + row.tool_calls.length)
+      if (results.length === row.tool_calls.length &&
+          results.every(r => r.type === 'tool' && ids.delete(r.tool_call_id))) {
+        pairedUntil = index + results.length
+        data.tool_calls = row.tool_calls
+      } else {
+        data.content += '（旧版操作缺少完整结果，无法继续审批，请核对实际数据。）'
+      }
+    }
+    return { type: row.type, data }
+  })
 }

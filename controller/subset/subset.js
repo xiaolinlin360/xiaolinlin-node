@@ -42,7 +42,8 @@ const subsetController = {
       return fail(res, 400, '分组分类或名称不能为空')
     }
     let _sql = 'INSERT INTO subsets (category_id, name) VALUES ($1, $2);'
-    pool.query(_sql, [data.category_id, data.name], (err, result) => {
+    const db = req.db ?? pool
+    db.query(_sql, [data.category_id, data.name], (err, result) => {
       if (err && err.code === '23505') {
         return fail(res, 400, '分组名称已存在')
       }
@@ -64,7 +65,8 @@ const subsetController = {
       return fail(res, 400, '分组名称不能为空')
     }
     let _sql = 'UPDATE subsets SET name = $1 WHERE id = $2;'
-    pool.query(_sql, [data.name, data.id], (err, result) => {
+    const db = req.db ?? pool
+    db.query(_sql, [data.name, data.id], (err, result) => {
       if (err) {
         console.error('[updateSubset]', err)
         return fail(res, 500, '数据库更新错误')
@@ -80,7 +82,8 @@ const subsetController = {
   deleteSubset: (req, res, next) => {
     const data = req.body
     let _sql = 'DELETE FROM subsets WHERE id = $1;'
-    pool.query(_sql, [data.id], (err, result) => {
+    const db = req.db ?? pool
+    db.query(_sql, [data.id], (err, result) => {
       if (err && err.code === '23503') {
         return fail(res, 400, '分组下还有内容，不能删除')
       }

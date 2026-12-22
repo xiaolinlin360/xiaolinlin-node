@@ -120,7 +120,8 @@ const noteController = {
     const params = [id, title, content, subset_id || null]
 
     try {
-      const result = await pool.query(_sql, params)
+      const db = req.db ?? pool
+      const result = await db.query(_sql, params)
       ok(res, result.rows[0], '笔记创建成功')
     } catch (err) {
       console.error('[insertNotes]', err)
@@ -168,7 +169,8 @@ const noteController = {
     `
 
     try {
-      const result = await pool.query(_sql, params)
+      const db = req.db ?? pool
+      const result = await db.query(_sql, params)
       if (result.rowCount > 0) {
         ok(res, result.rows[0], '笔记更新成功')
       } else {
@@ -191,7 +193,8 @@ const noteController = {
     const _sql = 'DELETE FROM notes WHERE id = $1 RETURNING id'
 
     try {
-      const result = await pool.query(_sql, [id])
+      const db = req.db ?? pool
+      const result = await db.query(_sql, [id])
       if (result.rowCount > 0) {
         ok(res, null, '笔记删除成功')
       } else {

@@ -119,9 +119,9 @@ const galleryController = {
     const { title, subset_id } = req.body
     const photo_ids = Array.isArray(req.body.photo_ids) ? req.body.photo_ids.filter(Boolean) : []
 
-    const client = await pool.connect()
+    const client = req.db ?? (await pool.connect())
     try {
-      await client.query('BEGIN')
+      if (!req.db) await client.query('BEGIN')
 
       const result = await client.query(
         'INSERT INTO gallerys (title, subset_id) VALUES ($1, $2) RETURNING id;',
@@ -130,11 +130,11 @@ const galleryController = {
       const galleryId = result.rows[0].id
 
       await attachPhotos(client, galleryId, photo_ids)
-      await client.query('COMMIT')
+      if (!req.db) await client.query('COMMIT')
 
       res.status(200).json({ code: 200, message: '图库创建成功', data: { id: galleryId } })
     } catch (err) {
-      await client.query('ROLLBACK').catch(() => {})
+      if (!req.db) await client.query('ROLLBACK').catch(() => {})
       console.error('[insertGallery]', err)
       if (err.code === '23503') {
         return res.status(400).json({ code: 400, message: '分组不存在', data: null })
@@ -144,7 +144,7 @@ const galleryController = {
       }
       res.status(500).json({ code: 500, message: '数据库插入错误', data: null })
     } finally {
-      client.release()
+      if (!req.db) client.release()
     }
   },
 
@@ -166,9 +166,9 @@ const galleryController = {
       fields.push(`subset_id = $${values.length}`)
     }
 
-    const client = await pool.connect()
+    const client = req.db ?? (await pool.connect())
     try {
-      await client.query('BEGIN')
+      if (!req.db) await client.query('BEGIN')
 
       // 只修改照片时也锁定相册，避免并发替换列表时交错执行。
       const sql = fields.length
@@ -176,7 +176,7 @@ const galleryController = {
         : 'SELECT id FROM gallerys WHERE id = $1 FOR UPDATE;'
       const result = await client.query(sql, values)
       if (result.rowCount === 0) {
-        await client.query('ROLLBACK')
+        if (!req.db) await client.query('ROLLBACK')
         return res.status(404).json({ code: 404, message: '图库不存在', data: null })
       }
 
@@ -185,15 +185,15 @@ const galleryController = {
         const ids = [...new Set(photo_ids.map(photoId => photoId.toLowerCase()))]
         const attached = await attachPhotos(client, id, ids)
         if (attached !== ids.length) {
-          await client.query('ROLLBACK')
+          if (!req.db) await client.query('ROLLBACK')
           return res.status(400).json({ code: 400, message: '部分照片不存在', data: null })
         }
       }
-      await client.query('COMMIT')
+      if (!req.db) await client.query('COMMIT')
 
       res.status(200).json({ code: 200, message: '图库更新成功', data: { id } })
     } catch (err) {
-      await client.query('ROLLBACK').catch(() => {})
+      if (!req.db) await client.query('ROLLBACK').catch(() => {})
       console.error('[updateGallery]', err)
       if (err.code === '23503') {
         return res.status(400).json({ code: 400, message: '分组不存在', data: null })
@@ -203,7 +203,7 @@ const galleryController = {
       }
       res.status(500).json({ code: 500, message: '数据库更新错误', data: null })
     } finally {
-      client.release()
+      if (!req.db) client.release()
     }
   },
 
@@ -212,7 +212,8 @@ const galleryController = {
     const { id } = req.body
     if (!id) return res.status(400).json({ code: 400, message: '图库 id 不能为空', data: null })
 
-    pool.query('DELETE FROM gallerys WHERE id = $1 RETURNING id;', [id], (err, result) => {
+    const db = req.db ?? pool
+    db.query('DELETE FROM gallerys WHERE id = $1 RETURNING id;', [id], (err, result) => {
       if (err) {
         console.error('[deleteGallery]', err)
         if (err.code === '23503') {

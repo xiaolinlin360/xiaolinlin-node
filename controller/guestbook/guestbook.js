@@ -100,7 +100,8 @@ const guestbookController = {
       ? 'UPDATE guestbooks SET reply = $1, replied_at = NOW() WHERE id = $2 RETURNING id, reply, replied_at;'
       : 'UPDATE guestbooks SET reply = NULL, replied_at = NULL WHERE id = $1 RETURNING id, reply, replied_at;'
 
-    pool.query(_sql, reply ? [reply, id] : [id], (err, result) => {
+    const db = req.db ?? pool
+    db.query(_sql, reply ? [reply, id] : [id], (err, result) => {
       if (err) {
         console.error('[setReply]', err)
         if (err.code === '22P02') {
@@ -126,7 +127,8 @@ const guestbookController = {
       return res.status(400).json({ code: 400, message: '留言 id 不能为空', data: null })
     }
 
-    pool.query('DELETE FROM guestbooks WHERE id = $1 RETURNING id;', [id], (err, result) => {
+    const db = req.db ?? pool
+    db.query('DELETE FROM guestbooks WHERE id = $1 RETURNING id;', [id], (err, result) => {
       if (err) {
         console.error('[deleteGuestbook]', err)
         return res.status(500).json({ code: 500, message: '数据库删除错误', data: null })

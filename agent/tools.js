@@ -2,7 +2,6 @@ import { tool } from 'langchain'
 import { z } from 'zod'
 import { config } from '../config/default.js'
 import { generateToken } from '../lib/jwt.js'
-import { PENDING_FLAG } from './utils/messages.js'
 import { toolRoutes } from '../routes/manifest.js'
 
 /**
@@ -42,7 +41,8 @@ const callApi = async (path, body, user) => {
 }
 
 /** 完整工具名：/article/getTotalArticle → article_getTotalArticle */
-const fullName = (route) => route.tool.name ?? route.path.replace(/^\//, '').replace(/\//g, '_')
+export const fullName = (route) =>
+  route.tool.name ?? route.path.replace(/^\//, '').replace(/\//g, '_')
 
 /** 分组键：取路径第一段 → article */
 const groupKey = (route) => route.path.split('/')[1]
@@ -138,8 +138,35 @@ const groupTools = () => {
   return groups
 }
 
+/**
+ * 在模型提出工具调用后、真正执行工具前，判断是否需要暂停 Agent，resolveWrite() 会查找它对应的真实路由，判断它是不是写操作，并校验参数
+ * @param {*} call
+ * 比如@returns：{
+          name: 'article_deleteArticle',
+
+          args: {
+            id: '550e8400-e29b-41d4-a716-446655440000'
+          }
+        }
+ * 写操作
+ * @returns ：null
+ */
+export function resolveWrite(call) {
+  const flat = process.env.AGENT_TOOL_MODE === 'flat'
+  const route = toolRoutes.find((item) =>
+    flat
+      ? fullName(item) === call.name
+      : groupKey(item) === call.name && aliases(item).has(call.args?.action)
+  )
+  if (!route?.tool.write) return null
+  const input = flat ? call.args : call.args?.args
+  const parsed = route.tool.schema.safeParse(input ?? {})
+  if (!parsed.success) return null
+  return { name: fullName(route), args: parsed.data }
+}
+
 /** 分组模式：每类一个分发器工具，参数统一是 { action, args } */
-const makeGroupedTools = ({ user, allowWrite }) =>
+const makeGroupedTools = ({ user }) =>
   [...groupTools().entries()].map(([groupName, groupRoutes]) => {
     const [title, desc] = GROUP_INFO[groupName] ?? [groupName, `${groupName} 相关接口`]
 
@@ -161,22 +188,13 @@ const makeGroupedTools = ({ user, allowWrite }) =>
 
         const spec = target.tool
         const input = args ?? {}
-        const safeArgs = spec.validateGroupedArgs ? spec.schema.parse(input) : input
-
-        // 写操作没被批准：不落库，回标记，由 runAgentStream 转成「等用户确认」
-        if (spec.write && !allowWrite) {
-          return JSON.stringify({
-            [PENDING_FLAG]: true,
-            // 显示用完整名字（article_updateArticle），用户点确认时看得清
-            tool: fullName(target),
-            // 这里放内层参数，确认卡片上展示的就是「到底要改什么」
-            args: safeArgs,
-          })
+        // 正常写操作在 HITL 中间件暂停，结果由审批事务回填。直接调用工具永远不能写库。
+        if (spec.write) {
+          spec.schema.parse(input)
+          throw new Error('写操作必须通过服务端审批')
         }
-
-        if (spec.run) return spec.run(safeArgs, { user, callApi })
-
-        return JSON.stringify(await callApi(target.path, safeArgs, user))
+        if (spec.run) return spec.run(input, { user, callApi })
+        return JSON.stringify(await callApi(target.path, input, user))
       },
       {
         name: groupName,
@@ -200,16 +218,14 @@ const makeGroupedTools = ({ user, allowWrite }) =>
   })
 
 /** 扁平模式：每个接口一个独立工具，参数校验更严但更贵 */
-const makeFlatTools = ({ user, allowWrite }) =>
+const makeFlatTools = ({ user }) =>
   toolRoutes.map((route) => {
     const spec = route.tool
     const name = fullName(route)
 
     return tool(
       async (args) => {
-        if (spec.write && !allowWrite) {
-          return JSON.stringify({ [PENDING_FLAG]: true, tool: name, args })
-        }
+        if (spec.write) throw new Error('写操作必须通过服务端审批')
         if (spec.run) return spec.run(args, { user, callApi })
         return JSON.stringify(await callApi(route.path, args, user))
       },
@@ -221,17 +237,5 @@ const makeFlatTools = ({ user, allowWrite }) =>
     )
   })
 
-/**
- * 入口：每次请求现造一套工具，把 user 和 allowWrite 闭包进去。
- *
- * 这不是内存泄漏 —— 工具对象随请求创建、随请求回收。
- * 真正会漏的是「往模块级数组里不断 push」那种写法，这里没有。
- *
- * 模式由 AGENT_TOOL_MODE 决定：flat（44 个独立工具）/ 其它任何值 = grouped（10 个分发器）。
- */
-export const makeTools = ({ user, allowWrite = false }) => {
-  const mode = process.env.AGENT_TOOL_MODE === 'flat' ? 'flat' : 'grouped'
-  return mode === 'flat'
-    ? makeFlatTools({ user, allowWrite })
-    : makeGroupedTools({ user, allowWrite })
-}
+export const makeTools = ({ user }) =>
+  process.env.AGENT_TOOL_MODE === 'flat' ? makeFlatTools({ user }) : makeGroupedTools({ user })

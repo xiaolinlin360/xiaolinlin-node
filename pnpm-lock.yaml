@@ -14,6 +14,15 @@ importers:
       '@langchain/deepseek':
         specifier: ^1.1.27
         version: 1.1.30(@langchain/core@1.5.4(openai@7.74.0(zod@4.6.7)))
+      '@langchain/langgraph':
+        specifier: 1.8.0
+        version: 1.8.0(@langchain/core@1.5.4(openai@7.74.0(zod@4.6.7)))(zod@4.6.7)
+      '@langchain/langgraph-checkpoint':
+        specifier: 1.2.3
+        version: 1.2.3(@langchain/core@1.5.4(openai@7.74.0(zod@4.6.7)))
+      '@langchain/langgraph-checkpoint-postgres':
+        specifier: 1.2.0
+        version: 1.2.0(@langchain/core@1.5.4(openai@7.74.0(zod@4.6.7)))(@langchain/langgraph-checkpoint@1.2.3(@langchain/core@1.5.4(openai@7.74.0(zod@4.6.7))))
       '@node-rs/argon2':
         specifier: ^2.2.2
         version: 2.2.2
@@ -63,6 +72,13 @@ packages:
     engines: {node: '>=20'}
     peerDependencies:
       '@langchain/core': ^1.0.0
+
+  '@langchain/langgraph-checkpoint-postgres@1.2.0':
+    resolution: {integrity: sha512-1VazcPbZMWYM6FXiL2VqFsA0y83k3rjnuAt5RReBjeBQXp/sYUSpFANMwSM+kauj+Bh0Oweb8XPua4w/BI4+Ow==}
+    engines: {node: '>=18'}
+    peerDependencies:
+      '@langchain/core': ^1.1.44
+      '@langchain/langgraph-checkpoint': ^1.2.0
 
   '@langchain/langgraph-checkpoint@1.2.3':
     resolution: {integrity: sha512-7pjMUAA23SgENm4kyrPACmvjh+hVb/dT9nutYlCWEErhZTPbBZe0KWcuAA62ZU+Xqopu7r/wDNxGjRXCrpYFVA==}
@@ -644,6 +660,10 @@ packages:
     resolution: {integrity: sha512-VpZrUqU5A69eQyW2c5CA1jtLecCsN2U/bD6VilrFDWq5+5UIEVO7nazS3TEcHf1zuPYO/sqGvUvW62g86RXZuA==}
     engines: {node: '>=4'}
 
+  postgres-array@3.0.4:
+    resolution: {integrity: sha512-nAUSGfSDGOaOAEGwqsRY27GPOea7CNipJPOA7lPbdEpx5Kg3qzdP0AaWC5MlhTWV9s4hFX39nomVZ+C4tnGOJQ==}
+    engines: {node: '>=12'}
+
   postgres-bytea@1.0.1:
     resolution: {integrity: sha512-5+5HqXnsZPE65IJZSMkZtURARZelel2oXUEO8rH83VS/hxH5vv1uHquPg5wZs8yMAfdv971IU+kcPUczi7NVBQ==}
     engines: {node: '>=0.10.0'}
@@ -796,6 +816,15 @@ snapshots:
       - google-auth-library
       - undici
       - ws
+
+  '@langchain/langgraph-checkpoint-postgres@1.2.0(@langchain/core@1.5.4(openai@7.74.0(zod@4.6.7)))(@langchain/langgraph-checkpoint@1.2.3(@langchain/core@1.5.4(openai@7.74.0(zod@4.6.7))))':
+    dependencies:
+      '@langchain/core': 1.5.4(openai@7.74.0(zod@4.6.7))
+      '@langchain/langgraph-checkpoint': 1.2.3(@langchain/core@1.5.4(openai@7.74.0(zod@4.6.7)))
+      pg: 8.23.1
+      postgres-array: 3.0.4
+    transitivePeerDependencies:
+      - pg-native
 
   '@langchain/langgraph-checkpoint@1.2.3(@langchain/core@1.5.4(openai@7.74.0(zod@4.6.7)))':
     dependencies:
@@ -1302,6 +1331,8 @@ snapshots:
       split2: 4.2.0
 
   postgres-array@2.0.0: {}
+
+  postgres-array@3.0.4: {}
 
   postgres-bytea@1.0.1: {}
 

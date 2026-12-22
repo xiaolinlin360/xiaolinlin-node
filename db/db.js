@@ -153,6 +153,27 @@ const dbTables = {
     CREATE INDEX IF NOT EXISTS idx_chat_msg_session ON chat_msg (session_id, created_at);
   `,
 
+  // 同一中断内按模型调用顺序记录每个写操作。业务修改与最终状态在同一个事务提交。
+  agent_actions: `
+    CREATE TABLE IF NOT EXISTS agent_actions (
+      id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+      user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      session_id UUID NOT NULL,
+      interrupt_id TEXT NOT NULL,
+      position INTEGER NOT NULL,
+      tool_call_id TEXT NOT NULL,
+      tool_name TEXT NOT NULL,
+      args JSONB NOT NULL,
+      target_version TEXT,
+      status TEXT NOT NULL DEFAULT 'pending'
+        CHECK (status IN ('pending','succeeded','cancelled','failed','expired')),
+      result JSONB,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(),
+      decided_at TIMESTAMPTZ,
+      expires_at TIMESTAMPTZ NOT NULL DEFAULT now() + interval '24 hours',
+      UNIQUE (user_id, session_id, interrupt_id, position)
+    );
+  `,
   messages: `
     CREATE TABLE IF NOT EXISTS messages (
         id UUID PRIMARY KEY DEFAULT gen_random_uuid (),

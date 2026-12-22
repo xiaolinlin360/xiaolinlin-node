@@ -90,32 +90,25 @@ describe('相册局部更新', { skip: !database && '需要 TEST_DATABASE_URL' }
   })
 
   for (const mode of ['grouped', 'flat']) {
-    it(`${mode} 工具只传标题时先等待审批，确认后改名且保留照片`, async () => {
+    it(`${mode} 独立调用相册写工具无法跳过服务端审批`, async () => {
       process.env.AGENT_TOOL_MODE = mode
       const { makeTools } = await import('../agent/tools.js')
       const name = mode === 'grouped' ? 'gallerys' : 'gallerys_updateGallery'
       const args = { id, title: '新标题' }
       const input = mode === 'grouped' ? { action: 'updateGallery', args } : args
-      const invoke = allowWrite =>
-        makeTools({ user, allowWrite }).find(t => t.name === name).invoke(input)
-      const pending = JSON.parse(await invoke(false))
-      assert.equal(pending.pendingApproval, true)
-      assert.deepEqual(pending.args, args)
-      assert.equal((await detail()).title, '旅行')
-      await invoke(true)
-      assert.deepEqual(await detail(), { title: '新标题', subset_id: subset, photos: [photo] })
+      const tool = makeTools({ user }).find(t => t.name === name)
+      await assert.rejects(tool.invoke(input), /审批/)
+      assert.deepEqual(await detail(), { title: '旅行', subset_id: subset, photos: [photo] })
     })
 
-    it(`${mode} 工具审批前后都不能传 photo_ids 清空照片`, async () => {
+    it(`${mode} 工具不能传 photo_ids 清空照片`, async () => {
       process.env.AGENT_TOOL_MODE = mode
       const { makeTools } = await import('../agent/tools.js')
       const name = mode === 'grouped' ? 'gallerys' : 'gallerys_updateGallery'
       const args = { id, title: '新标题', photo_ids: [] }
       const input = mode === 'grouped' ? { action: 'updateGallery', args } : args
-      for (const allowWrite of [false, true]) {
-        const tool = makeTools({ user, allowWrite }).find(t => t.name === name)
-        await assert.rejects(tool.invoke(input), /photo_ids/)
-      }
+      const tool = makeTools({ user }).find(t => t.name === name)
+      await assert.rejects(tool.invoke(input), /photo_ids/)
       assert.deepEqual(await detail(), { title: '旅行', subset_id: subset, photos: [photo] })
     })
   }

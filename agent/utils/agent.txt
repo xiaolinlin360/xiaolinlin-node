@@ -1,27 +1,37 @@
-用户消息
-   │
-   ▼
-Agent (LLM) ── 看得到 10 个"分发器工具"(article / notes / ... / user)
-   │
-   ├─ 不确定参数 ──► article({ action: 'list' }) ──► 返回该类操作清单+参数
-   │
-   └─ 确定 ─────► article({ action: 'getTotalArticle', args: {...} })
-                        │
-                        ▼
-                   makeGroupedTools 里的 async 函数
-                        │
-              ┌─────────┴──────────┐
-              │                    │
-        写操作 && 未确认         读操作 / 已确认
-              │                    │
-              ▼                    ▼
-     返回 { [PENDING_FLAG]:true }  callApi(path, args, user)
-     (runAgentStream 转成确认卡片)    │
-                                    ▼
-                         生成 JWT → fetch 本地 REST 接口
-                                    │
-                                    ▼
-                         接口中间件校验权限 → 返回 data
-                                    │
-                                    ▼
-                         LLM 拿到 JSON 继续推理/回复
+博客助手的执行流程
+
+服务端用 user.id 和 sessionId 组成 LangGraph thread_id。管理端只保存当前会话 ID。
+POST /agent/chat/stream 支持三种请求，其他字段会被拒绝。
+
+  发送消息  { sessionId?, message }
+  审批决定  { sessionId, actionId, decision: "approve" | "reject" }
+  恢复生成  { sessionId, retry: true }
+
+createAgent + humanInTheLoopMiddleware
+  ├─ 分组工具按 action 解析到 manifest 中的实际操作，flat 模式用工具全名
+  ├─ 无需审批的操作继续调用原业务 HTTP 接口
+  └─ 需要审批的操作在执行前由 LangGraph 暂停
+       ├─ PostgresSaver 保存中断，agent_actions 保存校验后的参数、目标版本与状态
+       ├─ 管理员逐项决定，单项确认后立即生效，默认 24 小时过期
+       ├─ 对目标记录加锁，复核版本，业务写入和最终状态共用一个 PostgreSQL 事务
+       └─ 全部决定后，Command 按顺序回填 respond 或 reject，继续运行图
+
+业务结果以 agent_actions 为准。模型总结中断时可继续生成，不会重新调用已提交的写操作。
+同一 actionId 幂等。用户主动发起的新任务会生成新的审批，哪怕业务参数完全相同。
+会话读取通过 POST /agent/messages 返回 messages、pendingActions、actions 和 canResume。
+chat_msg 用作历史会话索引。旧会话首次续聊时导入，未完成的旧审批需要先核对实际数据。
+删除会话会删除对应的 checkpoint、操作记录和聊天历史，已完成的业务变更仍然保留。
+
+部署与扩展
+
+使用 pnpm install --frozen-lockfile，管理端与后端需同步更新。后端启动时创建 agent_actions。
+首次访问助手时 PostgresSaver 自动创建 blog_agent schema 和 checkpoint 表，数据库角色需有相应权限。
+会话锁依赖 PostgreSQL 会话级 advisory lock，使用直连或 session 模式连接池。
+在未处理的审批结束前应保持 AGENT_TOOL_MODE 和工具定义一致。
+新增写操作须使用 req.db 参与同一事务，仅普通 HTTP 请求自行管理事务。
+新增支持更新的业务表时同步维护 agent/actions.js 的 targets。外部副作用需另行设计幂等保障。
+
+集成测试
+
+使用空的专用 PostgreSQL 数据库 agent_test 设置 TEST_DATABASE_URL，再执行 node --test test/*.test.js。
+测试会建表和写入测试数据，使用本地模拟推理服务，不调用线上模型。

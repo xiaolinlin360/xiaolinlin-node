@@ -24,7 +24,8 @@ const labelController = {
       return fail(res, 400, '标签名称不能为空')
     }
     let _sql = 'INSERT INTO labels (label_name) VALUES ($1);'
-    pool.query(_sql, [data.label_name], (err, result) => {
+    const db = req.db ?? pool
+    db.query(_sql, [data.label_name], (err, result) => {
       if (err) {
         console.error('[insertLabels]', err)
         return fail(res, 500, '数据库插入错误')
@@ -43,7 +44,8 @@ const labelController = {
       return fail(res, 400, '标签名称不能为空')
     }
     let _sql = 'UPDATE labels SET label_name = $1 WHERE id = $2;'
-    pool.query(_sql, [data.label_name, data.id], (err, result) => {
+    const db = req.db ?? pool
+    db.query(_sql, [data.label_name, data.id], (err, result) => {
       if (err) {
         console.error('[updateLabels]', err)
         return fail(res, 500, '数据库更新错误')
@@ -59,7 +61,8 @@ const labelController = {
   deleteLabels: (req, res, next) => {
     const data = req.body
     let _sql = 'DELETE FROM labels WHERE id = $1 ;'
-    pool.query(_sql, [data.id], (err, result) => {
+    const db = req.db ?? pool
+    db.query(_sql, [data.id], (err, result) => {
       if (err) {
         console.error('[deleteLabels]', err)
         return fail(res, 500, '数据库删除错误')

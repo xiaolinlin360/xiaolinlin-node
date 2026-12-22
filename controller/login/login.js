@@ -127,7 +127,8 @@ const loginController = {
       RETURNING id, name, email, phone, permission, imgurl, created_at;
     `
 
-    pool.query(_sql, [name, imgurl, req.user.id], (err, result) => {
+    const db = req.db ?? pool
+    db.query(_sql, [name, imgurl, req.user.id], (err, result) => {
       if (err) {
         console.error('[updateProfile]', err)
         if (err.code === '23505') return fail(res, 409, '这个名称已被使用')

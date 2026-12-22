@@ -9,7 +9,7 @@ import util from 'node:util'
 util.inspect.defaultOptions.depth = null // 无限深度
 util.inspect.defaultOptions.maxArrayLength = null
 util.inspect.defaultOptions.maxStringLength = null
-create()
+await create()
 const app = express()
 const port = config.port
 
