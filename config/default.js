@@ -9,6 +9,7 @@ if (existsSync(envPath)) process.loadEnvFile(envPath)
 
 export const config = {
   port: 3001,
+  searxngBaseUrl: process.env.SEARXNG_BASE_URL?.trim() || 'https://xsearxng.xiaolinlin.xyz',
   certificateName: process.env.CERTIFICATE_NAME?.trim(),
   // 公开接口（前台访客用）允许哪些域名来调。
   site: {

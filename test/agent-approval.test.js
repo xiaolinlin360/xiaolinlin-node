@@ -25,6 +25,10 @@ before(async () => {
   process.env.LANGCHAIN_TRACING_V2 = 'false'
   const mock = express()
   mock.use(express.json({ limit: '2mb' }))
+  mock.post('/search', express.urlencoded({ extended: false }), (req, res) => {
+    if (req.body.q === '限流测试') return res.sendStatus(429)
+    res.json({ results: [{ title: 'Vue 指南', url: 'https://vuejs.org/', content: '测试摘要' }] })
+  })
   mock.post('/v1/chat/completions', async (req, res) => {
     prompts.push(req.body.messages)
     const next = queue.shift()
@@ -47,6 +51,7 @@ before(async () => {
   model = await listen(mock)
   config = (await import('../config/default.js')).config
   config.database = { connectionString: database }
+  config.searxngBaseUrl = base(model)
   config.agent = { baseUrl: base(model) + '/v1', model: 'mock', apiKey: 'test' }
   config.jwt.secret = randomUUID()
   const db = await import('../db/db.js')
@@ -97,6 +102,33 @@ const count = async name => {
   return data.filter(row => row.label_name === name).length
 }
 const test = (name, fn) => it(name, { skip: !database && '需要 TEST_DATABASE_URL' }, fn)
+
+test('联网搜索无需审批，来源通过 SSE、模型工具消息和历史会话返回', async () => {
+  const answer = '参考 [Vue 指南](https://vuejs.org/)'
+  queue.push([{ name: 'web_search', id: 'web-1', args: { q: 'Vue 指南' } }], answer)
+  const result = await chat({ message: '联网查 Vue 指南' })
+  assert.equal(result.status, 'done', result.message)
+  assert.deepEqual(result.actions, [])
+  assert.equal(result.events.find(e => e.event === 'step').tool, 'web_search')
+  const event = result.events.find(e => e.event === 'result')
+  assert.equal(event.id, 'web-1')
+  const source = JSON.parse(event.summary).sources[0]
+  assert.equal(source.url, 'https://vuejs.org/')
+  assert.equal(source.snippet, '测试摘要')
+  assert.equal(prompts.at(-1).at(-1).content, event.summary)
+  const saved = await read(result.sessionId)
+  assert.equal(saved.messages.find(m => m.type === 'tool').data.content, event.summary)
+  assert.equal(saved.messages.at(-1).data.content, answer)
+})
+
+test('搜索服务限流时模型收到可读错误，会话正常结束', async () => {
+  queue.push([{ name: 'web_search', id: 'web-2', args: { q: '限流测试' } }], '暂时无法核实')
+  const result = await chat({ message: '搜索资料' })
+  assert.equal(result.status, 'done')
+  assert.equal(result.canResume, false)
+  assert.equal(JSON.parse(prompts.at(-1).at(-1).content).status, 'error')
+  assert.equal(result.events.find(e => e.event === 'token').text, '暂时无法核实')
+})
 
 test('刷新恢复审批，确认后使用服务端参数，重复确认不重复写入', async () => {
   const name = randomUUID().slice(0, 12)

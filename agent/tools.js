@@ -3,9 +3,10 @@ import { z } from 'zod'
 import { config } from '../config/default.js'
 import { generateToken } from '../lib/jwt.js'
 import { toolRoutes } from '../routes/manifest.js'
+import { webSearch } from './webSearch.js'
 
 /**
- * 工具表 —— 从 routes/manifest.js 自动生成。
+ * 业务工具从 routes/manifest.js 自动生成。联网搜索独立注册，不走博客路由。
  *
  * 两种模式，用 .env 的 AGENT_TOOL_MODE 切换：
  *
@@ -237,5 +238,13 @@ const makeFlatTools = ({ user }) =>
     )
   })
 
-export const makeTools = ({ user }) =>
-  process.env.AGENT_TOOL_MODE === 'flat' ? makeFlatTools({ user }) : makeGroupedTools({ user })
+/**
+ * 暴露其他工具导出
+ * @param {*} param0
+ * @returns
+ */
+export const makeTools = ({ user }) => {
+  const tools =
+    process.env.AGENT_TOOL_MODE === 'flat' ? makeFlatTools({ user }) : makeGroupedTools({ user })
+  return [...tools, webSearch]
+}

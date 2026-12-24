@@ -9,7 +9,8 @@ POST /agent/chat/stream 支持三种请求，其他字段会被拒绝。
 
 createAgent + humanInTheLoopMiddleware
   ├─ 分组工具按 action 解析到 manifest 中的实际操作，flat 模式用工具全名
-  ├─ 无需审批的操作继续调用原业务 HTTP 接口
+  ├─ web_search 单独调用 SearXNG，查询公开网页，无需审批
+  ├─ 无需审批的博客操作继续调用原业务 HTTP 接口
   └─ 需要审批的操作在执行前由 LangGraph 暂停
        ├─ PostgresSaver 保存中断，agent_actions 保存校验后的参数、目标版本与状态
        ├─ 管理员逐项决定，单项确认后立即生效，默认 24 小时过期
@@ -21,6 +22,17 @@ createAgent + humanInTheLoopMiddleware
 会话读取通过 POST /agent/messages 返回 messages、pendingActions、actions 和 canResume。
 chat_msg 用作历史会话索引。旧会话首次续聊时导入，未完成的旧审批需要先核对实际数据。
 删除会话会删除对应的 checkpoint、操作记录和聊天历史，已完成的业务变更仍然保留。
+
+联网搜索
+
+在管理端输入“联网搜索 Vue 3 的组合式 API，附上来源链接”即可让模型选择 web_search。
+grouped 和 flat 模式共享 web_search({ q })。q 是 1 到 200 个字符的公开关键词。
+默认请求 https://xsearxng.xiaolinlin.xyz/search，使用 360 search 引擎，超时 12 秒。
+同机部署时可以在后端 .env 设置 SEARXNG_BASE_URL=http://127.0.0.1:4000 并重启后端。
+搜索词会转发至外部引擎。只使用公开信息，勿提交凭证、联系方式或未发布内容。
+结果包含 status 和 sources，最多 5 条，每条有 title、url、snippet，不下载网页正文。
+ok 表示有来源，partial 表示有来源但部分引擎未响应，empty 表示无可用来源，error 表示检索失败。
+单独测试可执行 node --test test/web-search.test.js，使用本地模拟搜索服务，无需数据库。
 
 部署与扩展
 
