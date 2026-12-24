@@ -1,0 +1,281 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex,nofollow,noarchive">
+  <title>实习证明 · 证明作品集</title>
+  <style>
+    * { box-sizing: border-box }
+    [hidden] { display: none !important }
+    :root { --green: #17654f; --ink: #182f29; --muted: #64746f; --line: #dde5e0 }
+    body {
+      margin: 0; background: #f6f7f3; color: var(--ink);
+      font: 15px/1.6 system-ui, "PingFang SC", "Microsoft YaHei", sans-serif;
+    }
+    button, input { font: inherit; color: inherit }
+    button, a { cursor: pointer; transition: background .18s }
+    button { border: none; background: none; padding: 0 }
+    a { color: var(--green); text-decoration: none }
+    :focus-visible { outline: 3px solid #459d86; outline-offset: 3px }
+    h1, h2, p { margin: 0 }
+    svg { display: block; flex: none }
+    .icon { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round }
+    .row, header, .brand, .note, .primary, .open { display: flex; align-items: center; gap: 9px }
+    header, .row { justify-content: space-between }
+    header { width: min(1180px, 90%); margin: auto; height: 84px; border-bottom: 1px solid var(--line) }
+    .brand { font-size: 18px; font-weight: 650; letter-spacing: .06em }
+    #entry { display: grid; place-items: center; min-height: calc(100svh - 84px); padding: 36px 5% 10vh }
+    .card, #gallery {
+      background: white; border: 1px solid #e2e8e2; border-radius: 24px; overflow: hidden;
+      box-shadow: 0 24px 64px -28px #1c45312b, 0 3px 10px #22392904;
+    }
+    .card { display: grid; grid-template-columns: 45% 55%; width: min(100%, 932px) }
+    .art {
+      display: grid; place-items: center; background: radial-gradient(ellipse at 30% 20%, #eef4e5, transparent 75%), #d9e8df;
+      position: relative; overflow: hidden;
+    }
+    .art svg { width: 100%; max-width: 440px; overflow: visible }
+    form { padding: clamp(36px, 5.1vw, 70px) clamp(36px, 5vw, 66px) }
+    .eyebrow { display: flex; gap: 10px; align-items: center; font: 600 11px/1.5 system-ui; letter-spacing: .16em; color: var(--green) }
+    .eyebrow::before { content: ''; width: 25px; height: 2px; background: #509277 }
+    h1 { font-size: clamp(30px, 3vw, 38px); letter-spacing: .03em; margin: 10px 0 4px }
+    .intro { color: var(--muted); font-size: 15px }
+    label { display: block; font-size: 14px; font-weight: 600; margin: 32px 0 8px }
+    .field { position: relative }
+    .field svg { position: absolute; top: 16px; left: 16px; color: #768881 }
+    input {
+      width: 100%; height: 52px; border: 1px solid #ced9d2; border-radius: 10px;
+      padding: 0 15px 0 46px; font-size: 16px; background: #fcfdfc;
+    }
+    input::placeholder { color: #8a9893; font-size: 15px }
+    input:focus { outline: none; border-color: var(--green); box-shadow: 0 0 0 3px #17654f16 }
+    #message { font-size: 14px; margin-top: 7px; color: #aa432c }
+    #message:empty { display: none }
+    .primary {
+      height: 52px; width: 100%; justify-content: center; color: white; background: var(--green);
+      font-size: 16px; font-weight: 600; border-radius: 10px; margin-top: 18px; gap: 12px;
+    }
+    .primary:hover { background: #10523f }
+    .primary:disabled { opacity: .65; cursor: wait }
+    .note { font-size: 13px; color: var(--muted); justify-content: center; margin-top: 24px; gap: 6px }
+    .note svg { width: 16px; height: 16px }
+    #exit, .open { font-weight: 550; color: var(--green); padding: 7px 12px; border: 1px solid #cad9cf; border-radius: 9px; white-space: nowrap; font-size: 14px }
+    #exit:hover, .open:hover, nav button:hover { background: #eff5f0 }
+    #gallery { width: min(1180px, 90%); margin: 32px auto; display: grid; grid-template-columns: 27% minmax(0, 1fr) }
+    aside { padding: 22px 16px; min-width: 0; border-right: 1px solid var(--line) }
+    aside .row { padding: 0 10px; margin-bottom: 18px; color: var(--muted); font-size: 14px }
+    h2 { font-size: 19px; color: var(--ink) }
+    nav { display: grid; gap: 6px }
+    nav button {
+      display: flex; align-items: center; gap: 12px; width: 100%; padding: 14px 12px; text-align: left;
+      overflow-wrap: anywhere; border-radius: 10px; font-size: 15px;
+    }
+    nav small { display: block; color: var(--muted); font: 500 12px/1.8 system-ui }
+    nav button[aria-current] { background: #e3f1ea; color: #10563e; font-weight: 600 }
+    #toolbar { padding: 16px 22px; border-bottom: 1px solid var(--line) }
+    #title { overflow-wrap: anywhere; font-size: 16px }
+    .open svg { width: 16px }
+    #preview { display: grid; place-items: center; color: var(--muted); text-align: center; background: #edf1ee; min-height: 58vh }
+    #preview img { max-width: 100%; max-height: 75vh; padding: 16px }
+    #preview iframe { width: 100%; height: 75vh; border: 0; display: block }
+    #preview p { padding: 24px }
+    @media (max-width: 760px) {
+      header { height: 66px }
+      .brand { font-size: 16px }
+      #entry { min-height: calc(100svh - 66px); padding: 24px 5% 40px }
+      .card { grid-template-columns: 1fr; max-width: 460px; border-radius: 19px }
+      .art svg { height: clamp(150px, 24svh, 220px); width: auto }
+      form { padding: 28px 24px }
+      .intro { font-size: 14px }
+      h1 { margin-top: 6px; font-size: 28px }
+      label { margin-top: 22px }
+      .note { margin-top: 16px }
+      #gallery { grid-template-columns: 100%; margin: 18px auto; border-radius: 16px }
+      aside { padding: 16px 10px; border-right: 0; border-bottom: 1px solid var(--line) }
+      aside .row { margin-bottom: 10px }
+      nav { max-height: 25svh; overflow-y: auto }
+      nav button { padding: 10px }
+      nav span { display: flex; width: 100%; justify-content: space-between; gap: 12px }
+      #toolbar { padding: 12px 14px }
+      #preview { min-height: 38vh }
+      #preview iframe { height: 60svh }
+      #preview img { padding: 6px }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+        <path d="M8 6h12l4 4v15H8z" fill="#fff" opacity=".4"/>
+        <path d="M6 12l15-3v15L6 27z" fill="#fff"/>
+        <path d="M10 16l7-1.5M10 20l5-1" stroke="#17654f" stroke-width="1.5" stroke-linecap="round"/>
+      </svg>
+      证明作品集
+    </div>
+    <button id="exit" hidden>退出查看</button>
+  </header>
+  <main>
+    <section id="entry">
+      <div class="card">
+        <div class="art" aria-hidden="true">
+          <img src="/certificate/tafei.gif" alt="" width="300" height="300" rx="9" fill="#17654f"/>
+          <p>给个机会吧( ; _ ; )/~~~</p>
+        </div>
+        <form method="post" action="/certificate/verify" autocomplete="off">
+          <h1>查看实习证明</h1>
+          <p class="intro">请输入简历上的姓名，验证后即可查阅。</p>
+          <label for="name">求职者姓名</label>
+          <div class="field">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4.5 21a7.5 7.5 0 0 1 15 0"/></svg>
+            <input id="name" name="name" required maxlength="80" placeholder="请输入完整姓名" aria-describedby="message">
+          </div>
+          <p id="message" role="alert"></p>
+          <button class="primary" type="submit">
+            <span>验证并查看</span>
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16m-7-7 7 7-7 7"/></svg>
+          </button>
+          <p class="note">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 5v2"/></svg>
+            验证通过后，查看权限保留 15 分钟
+          </p>
+        </form>
+      </div>
+    </section>
+    <section id="gallery" hidden>
+      <aside>
+        <div class="row"><h2>实习证明</h2><span id="count"></span></div>
+        <nav aria-label="证明文件"></nav>
+      </aside>
+      <div>
+        <div class="row" id="toolbar">
+          <h2 id="title" aria-live="polite"></h2>
+          <a class="open" target="_blank" rel="noopener noreferrer">
+            打开原件
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M13 4h7v7m0-7L10 14m-1-9H5a1 1 0 0 0-1 1v13a1 1 0 0 0 1 1h13a1 1 0 0 0 1-1v-4"/></svg>
+          </a>
+        </div>
+        <div id="preview"></div>
+      </div>
+    </section>
+  </main>
+  <script>
+    const $ = selector => document.querySelector(selector)
+    const form = $('form')
+    const nameInput = $('#name')
+    const message = $('#message')
+    const nav = $('nav')
+    const preview = $('#preview')
+    const openFile = $('.open')
+    let timer
+
+    function showGallery(visible) {
+      $('#entry').hidden = visible
+      $('#exit').hidden = !visible
+      $('#gallery').hidden = !visible
+    }
+
+    function lock(text) {
+      clearTimeout(timer)
+      showGallery(false)
+      nav.replaceChildren()
+      preview.replaceChildren()
+      openFile.removeAttribute('href')
+      $('#title').textContent = ''
+      message.textContent = text
+      nameInput.focus()
+    }
+
+    function notice(text) {
+      const p = document.createElement('p')
+      p.textContent = text
+      preview.replaceChildren(p)
+    }
+
+    function selectFile(file, button) {
+      nav.querySelector('[aria-current]')?.removeAttribute('aria-current')
+      button.setAttribute('aria-current', 'true')
+      $('#title').textContent = file.title
+      openFile.href = '/certificate/file/' + file.id
+      const pdf = file.format === 'PDF'
+      const viewer = document.createElement(pdf ? 'iframe' : 'img')
+      viewer.title = file.title
+      if (!pdf) viewer.alt = file.title
+      viewer.onerror = () => {
+        if (preview.contains(viewer)) notice('无法预览，请尝试打开原件或重新验证。')
+      }
+      viewer.src = pdf ? openFile.href + '#navpanes=0&view=FitH' : openFile.href
+      preview.replaceChildren(viewer)
+    }
+
+    function display({ files, expiresIn }) {
+      showGallery(true)
+      $('#count').textContent = '共 ' + files.length + ' 份'
+      $('#toolbar').hidden = !files.length
+      timer = setTimeout(() => lock('查看已过期，请重新验证姓名'), expiresIn * 1000)
+      if (!files.length) return notice('暂未上传实习证明。')
+      for (const file of files) {
+        const button = document.createElement('button')
+        const label = document.createElement('span')
+        label.textContent = file.title
+        const format = document.createElement('small')
+        format.textContent = file.format
+        label.append(format)
+        button.append(label)
+        button.onclick = () => selectFile(file, button)
+        nav.append(button)
+      }
+      selectFile(files[0], nav.firstElementChild)
+      nav.firstElementChild.focus()
+    }
+
+    nameInput.oninput = () => { message.textContent = '' }
+    form.onsubmit = async event => {
+      event.preventDefault()
+      const name = nameInput.value.trim()
+      if (!name) {
+        message.textContent = '请输入简历上的姓名'
+        return nameInput.focus()
+      }
+      const submit = $('.primary')
+      if (submit.disabled) return
+      submit.disabled = true
+      submit.querySelector('span').textContent = '验证中…'
+      message.textContent = ''
+      try {
+        const response = await fetch(form.action, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ name }),
+        })
+        const result = await response.json()
+        if (!response.ok) {
+          message.textContent = result.message
+          nameInput.select()
+          return
+        }
+        nameInput.value = ''
+        display(result.data)
+      } catch (error) {
+        console.error('加载证明失败', error)
+        lock('暂时无法加载证明，请稍后重试')
+      } finally {
+        submit.disabled = false
+        submit.querySelector('span').textContent = '验证并查看'
+      }
+    }
+    $('#exit').onclick = async () => {
+      lock('')
+      try {
+        const response = await fetch('/certificate/exit', { method: 'POST' })
+        if (!response.ok) throw new Error()
+      } catch {
+        message.textContent = '未能清除查看权限，使用共享设备时请清除本站 Cookie。'
+      }
+    }
+    window.addEventListener('pageshow', event => {
+      if (event.persisted) lock('')
+    })
+  </script>
+</body>
+</html>

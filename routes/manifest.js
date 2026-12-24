@@ -23,6 +23,7 @@ import galleryController from '../controller/gallerys/gallerys.js'
 import { galleryUpdateFields } from '../controller/gallerys/utils/validateGalleryBody.js'
 import notesController from '../controller/notes/notes.js'
 import statsController from '../controller/stats/stats.js'
+import certificateController from '../controller/certificate/certificate.js'
 
 /**
  * ============================================================================
@@ -44,7 +45,7 @@ import statsController from '../controller/stats/stats.js'
  * agent 自己的 4 条路由在 routes/agentRoutes.js（避免循环依赖，也避免模型调用自己）。
  */
 
-// ---------- 限流器（原来在 routes/index.js 顶部）----------
+// ---------- 限流器----------
 const loginLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   max: 10,
@@ -60,6 +61,35 @@ const guestbookLimiter = rateLimit({
 })
 
 export const routes = [
+  // 简历证明集（独立的临时访问凭证，不开放为 agent 工具）
+  { method: 'get', path: '/certificate', middleware: [], handler: certificateController.page },
+  {
+    method: 'get',
+    path: '/certificate/tafei.gif',
+    middleware: [],
+    handler: certificateController.illustration,
+  },
+  {
+    method: 'post',
+    path: '/certificate/verify',
+    middleware: [
+      rateLimit({ keyPrefix: 'certificate', max: 10, message: '尝试次数过多，请稍后再试' }),
+    ],
+    handler: certificateController.verify,
+  },
+  {
+    method: 'get',
+    path: '/certificate/file/:id',
+    middleware: [],
+    handler: certificateController.file,
+  },
+  {
+    method: 'post',
+    path: '/certificate/exit',
+    middleware: [],
+    handler: certificateController.exit,
+  },
+
   // ==========================================================================
   // 系统探针
   // ==========================================================================
@@ -69,9 +99,19 @@ export const routes = [
   // ==========================================================================
   // 用户：登录注册
   // ==========================================================================
-  { method: 'post', path: '/user/isRegistered', middleware: [], handler: userController.isRegistered },
+  {
+    method: 'post',
+    path: '/user/isRegistered',
+    middleware: [],
+    handler: userController.isRegistered,
+  },
   { method: 'post', path: '/user/insertUser', middleware: [], handler: userController.insertUser },
-  { method: 'post', path: '/user/login', middleware: [loginLimiter], handler: userController.login },
+  {
+    method: 'post',
+    path: '/user/login',
+    middleware: [loginLimiter],
+    handler: userController.login,
+  },
 
   // ==========================================================================
   // 用户：个人信息 / 用户管理
@@ -148,7 +188,12 @@ export const routes = [
     middleware: [auth],
     handler: userController.sendContactCode,
   },
-  { method: 'post', path: '/user/updateContact', middleware: [auth], handler: userController.updateContact },
+  {
+    method: 'post',
+    path: '/user/updateContact',
+    middleware: [auth],
+    handler: userController.updateContact,
+  },
 
   // ==========================================================================
   // 留言板
@@ -605,7 +650,10 @@ export const routes = [
       schema: z.object({
         pageNum: z.number().int().min(1).optional().describe('页码，默认 1'),
         pageSize: z.number().int().min(1).max(30).optional().describe('每页条数，默认 10'),
-        file_urls: z.string().optional().describe('按文件 id 过滤（可传多个，会从字符串里解析 UUID）'),
+        file_urls: z
+          .string()
+          .optional()
+          .describe('按文件 id 过滤（可传多个，会从字符串里解析 UUID）'),
       }),
     },
   },
@@ -634,11 +682,31 @@ export const routes = [
     },
   },
   // 小文件一次传完
-  { method: 'post', path: '/files/uploadFile', middleware: [auth, receiveFile], handler: handleUpload },
+  {
+    method: 'post',
+    path: '/files/uploadFile',
+    middleware: [auth, receiveFile],
+    handler: handleUpload,
+  },
   // 大文件分片：问进度 → 传分片 → 合并
-  { method: 'post', path: '/files/uploadCheck', middleware: [auth], handler: uploadController.check },
-  { method: 'post', path: '/files/uploadChunk', middleware: [auth, receiveChunk], handler: uploadController.saveChunk },
-  { method: 'post', path: '/files/uploadMerge', middleware: [auth], handler: uploadController.merge },
+  {
+    method: 'post',
+    path: '/files/uploadCheck',
+    middleware: [auth],
+    handler: uploadController.check,
+  },
+  {
+    method: 'post',
+    path: '/files/uploadChunk',
+    middleware: [auth, receiveChunk],
+    handler: uploadController.saveChunk,
+  },
+  {
+    method: 'post',
+    path: '/files/uploadMerge',
+    middleware: [auth],
+    handler: uploadController.merge,
+  },
 
   // ==========================================================================
   // 画廊
@@ -705,10 +773,12 @@ export const routes = [
     tool: {
       name: 'gallerys_updateGallery',
       description: '修改相册标题或所属分组，只传要改的字段，保留原有照片。写操作。',
-      schema: z.strictObject(galleryUpdateFields).refine(
-        ({ title, subset_id }) => title !== undefined || subset_id !== undefined,
-        '请提供新标题或新分组'
-      ),
+      schema: z
+        .strictObject(galleryUpdateFields)
+        .refine(
+          ({ title, subset_id }) => title !== undefined || subset_id !== undefined,
+          '请提供新标题或新分组'
+        ),
       write: true,
     },
   },

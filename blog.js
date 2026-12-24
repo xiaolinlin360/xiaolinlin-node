@@ -3,7 +3,7 @@ import express from 'express'
 import cors from 'cors'
 import { registerRoutes } from './routes/register.js'
 import { create } from './db/db.js'
-import { DATA_DIR } from './config/data.js'
+import { publicData } from './config/data.js'
 import util from 'node:util'
 
 util.inspect.defaultOptions.depth = null // 无限深度
@@ -40,7 +40,7 @@ app.use(
 )
 
 // 静态文件目录
-app.use('/data', express.static(DATA_DIR, { fallthrough: false }))
+app.use('/data', publicData)
 
 //解析前端数据
 app.use(express.json())
