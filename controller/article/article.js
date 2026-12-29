@@ -318,7 +318,10 @@ const articleController = {
       )
       const articleId = result.rows[0].id
 
-      await attachFiles(client, articleId, attachment_ids)
+      if (!(await attachFiles(client, articleId, attachment_ids, req.user))) {
+        if (!req.db) await client.query('ROLLBACK')
+        return fail(res, 403, '不能关联他人或其他文章的附件')
+      }
       if (!req.db) await client.query('COMMIT')
 
       ok(res, { id: articleId }, '文章创建成功')
@@ -370,7 +373,10 @@ const articleController = {
         return fail(res, 404, '文章不存在或不属于当前用户')
       }
 
-      await attachFiles(client, id, attachment_ids)
+      if (!(await attachFiles(client, id, attachment_ids, req.user))) {
+        if (!req.db) await client.query('ROLLBACK')
+        return fail(res, 403, '不能关联他人或其他文章的附件')
+      }
       if (!req.db) await client.query('COMMIT')
 
       ok(res, { id }, '文章更新成功')

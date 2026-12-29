@@ -25,7 +25,7 @@ import { ok, fail } from '../../lib/respond.js'
  * 只读两片而不是整文件，200MB 的文件也只花几毫秒 —— 等价于八股里 SparkMD5 那个取巧。
  */
 
-// 分片临时目录：data/tmp/<指纹>/0.part、1.part …
+// 分片临时目录：data/tmp/<用户>/<指纹>/0.part、1.part …
 const TMP_DIR = path.join(DATA_DIR, 'tmp')
 fs.mkdirSync(TMP_DIR, { recursive: true })
 
@@ -79,8 +79,8 @@ const uploadController = {
     try {
       // 秒传：库里已经有同样指纹、同样大小、且没被删的文件，直接把记录还回去
       const dup = await pool.query(
-        'SELECT id, url, file_name, size, type FROM files WHERE hash = $1 AND size = $2 LIMIT 1;',
-        [hash, String(size)]
+        'SELECT id, url, file_name, size, type FROM files WHERE hash = $1 AND size = $2 AND user_id = $3 AND article_id IS NULL LIMIT 1;',
+        [hash, String(size), req.user.id]
       )
       if (dup.rows.length > 0) {
         return ok(res, { uploaded: true, file: dup.rows[0] })
@@ -88,7 +88,7 @@ const uploadController = {
 
       // 断点续传：临时目录里已有哪几片。返回数组而不是单个 index，
       // 因为并发上传时中间可能有空洞（比如 0/2/5 传完了，1/3/4 没传）
-      const dir = path.join(TMP_DIR, hash)
+      const dir = path.join(TMP_DIR, req.user.id, hash)
       const uploadedIndexes = fs.existsSync(dir)
         ? fs
             .readdirSync(dir)
@@ -115,7 +115,7 @@ const uploadController = {
     }
 
     try {
-      const dir = path.join(TMP_DIR, hash)
+      const dir = path.join(TMP_DIR, req.user.id, hash)
       fs.mkdirSync(dir, { recursive: true })
       fs.renameSync(req.file.path, path.join(dir, `${Number(index)}.part`))
       ok(res, { hash, index: Number(index) }, '分片已收到')
@@ -135,7 +135,7 @@ const uploadController = {
     if (!name) return fail(res, 400, '缺少文件名')
     if (!Number.isInteger(total) || total <= 0) return fail(res, 400, '分片数量不正确')
 
-    const tmpDir = path.join(TMP_DIR, hash)
+    const tmpDir = path.join(TMP_DIR, req.user.id, hash)
     const parts = []
     for (let i = 0; i < total; i++) {
       const part = path.join(tmpDir, `${i}.part`)
