@@ -1,9 +1,7 @@
 import { isDeepStrictEqual } from 'node:util'
 import { z } from 'zod'
 import { toolRoutes } from '../routes/manifest.js'
-import { auth, authOptional, requireAdmin } from '../lib/auth.js'
-import { siteGuard } from '../lib/siteGuard.js'
-import { fullName, resolveWrite } from './tools.js'
+import { canUseTool, fullName, resolveWrite } from './tools.js'
 
 // 审批前后对比目标记录，文章浏览量和点赞变化不影响编辑。表名仅来自本地映射。
 const targets = new Map([
@@ -34,9 +32,11 @@ async function targetVersion(db, user, name, args, lock = false) {
     table === 'users'
       ? 'jsonb_build_array(t.name,t.imgurl)'
       : "to_jsonb(t) - 'views' - 'praise_count'"
+  const own = table === 'articles' && user.permission === 2
   const { rows } = await db.query(
-    `SELECT md5((${source})::text) AS version FROM ${table} t WHERE id=$1 ${lock ? 'FOR UPDATE' : ''}`,
-    [id]
+    `SELECT md5((${source})::text) AS version FROM ${table} t WHERE id=$1
+     ${own ? 'AND t.user_id=$2' : ''} ${lock ? 'FOR UPDATE' : ''}`,
+    own ? [id, user.id] : [id]
   )
   if (!rows.length) return 'missing'
   if (name === 'article_setArticleLabels') {
@@ -49,11 +49,10 @@ async function targetVersion(db, user, name, args, lock = false) {
   return rows[0].version
 }
 
-// 只在已通过 auth + requireAdmin 的审批入口调用。复用原控制器的业务校验和 SQL，
+// 审批可能晚于权限变更，执行时仍须检查当前权限并复用控制器的数据归属校验。
 // 通过 req.db 共享审批事务，避免回环 HTTP 在另一条数据库连接上提前提交。
 function runController(route, body, user, db) {
-  const verified = [auth, authOptional, requireAdmin, siteGuard]
-  if (user.permission !== 0 || route.middleware.some((mw) => !verified.includes(mw))) {
+  if (!canUseTool(route, user)) {
     throw new Error('此操作无法通过助手执行')
   }
   return new Promise((resolve, reject) => {
@@ -122,9 +121,12 @@ export async function listActions(ctx, batchIds) {
 export async function currentBatch(ctx, snapshot) {
   const pause = snapshot.tasks?.flatMap((t) => t.interrupts ?? [])[0]
   if (!pause) return []
-  const calls = snapshot.values.messages
-    .at(-1)
-    .tool_calls.map((call) => ({ id: call.id, write: resolveWrite(call) }))
+  // 以实际中断的调用为准，恢复时用户的权限可能已经改变。
+  const calls = snapshot.values.messages.at(-1).tool_calls
+    .filter((call) => pause.value.actionRequests.some(
+      (request) => request.name === call.name && isDeepStrictEqual(request.args, call.args)
+    ))
+    .map((call) => ({ id: call.id, write: resolveWrite(call) }))
     .filter((call) => call.write)
   if (!pause.id || pause.value.actionRequests.length !== calls.length || !calls.length) {
     throw new Error('待审批操作与当前工具配置不符')

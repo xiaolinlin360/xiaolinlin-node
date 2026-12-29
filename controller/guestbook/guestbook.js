@@ -83,7 +83,7 @@ const guestbookController = {
     })
   },
 
-  // 回复留言（只有博主能回；reply 传空就是撤掉回复）
+  // 回复留言（reply 传空就是撤掉回复）
   setReply: (req, res) => {
     const { id } = req.body
     const reply = (req.body.reply || '').trim()
@@ -120,7 +120,7 @@ const guestbookController = {
     })
   },
 
-  // 删除留言（只有博客主人能删）
+  // 删除留言
   deleteGuestbook: (req, res) => {
     const { id } = req.body
     if (!id) {

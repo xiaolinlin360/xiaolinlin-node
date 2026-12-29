@@ -1,4 +1,4 @@
-import { auth, requireAdmin } from '../lib/auth.js'
+import { auth, requireLevel } from '../lib/auth.js'
 import agentController from '../controller/agent/agent.js'
 
 /**
@@ -21,25 +21,25 @@ export const agentRoutes = [
   {
     method: 'post',
     path: '/agent/chat/stream',
-    middleware: [auth, requireAdmin],
+    middleware: [auth, requireLevel(2)],
     handler: agentController.chat,
   },
   {
     method: 'post',
     path: '/agent/sessions',
-    middleware: [auth, requireAdmin],
+    middleware: [auth, requireLevel(2)],
     handler: agentController.sessions,
   },
   {
     method: 'post',
     path: '/agent/messages',
-    middleware: [auth, requireAdmin],
+    middleware: [auth, requireLevel(2)],
     handler: agentController.messages,
   },
   {
     method: 'post',
     path: '/agent/deleteSession',
-    middleware: [auth, requireAdmin],
+    middleware: [auth, requireLevel(2)],
     handler: agentController.remove,
   },
 ]

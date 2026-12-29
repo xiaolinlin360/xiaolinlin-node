@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { auth, authOptional, requireAdmin } from '../lib/auth.js'
+import { auth, authOptional, requireLevel } from '../lib/auth.js'
 import { siteGuard } from '../lib/siteGuard.js'
 import { rateLimit } from '../lib/rateLimit.js'
 import { receiveChunk } from '../controller/file/upload.js'
@@ -102,10 +102,15 @@ export const routes = [
   {
     method: 'post',
     path: '/user/isRegistered',
-    middleware: [],
+    middleware: [auth, requireLevel(0)],
     handler: userController.isRegistered,
   },
-  { method: 'post', path: '/user/insertUser', middleware: [], handler: userController.insertUser },
+  {
+    method: 'post',
+    path: '/user/insertUser',
+    middleware: [auth, requireLevel(0)],
+    handler: userController.insertUser,
+  },
   {
     method: 'post',
     path: '/user/login',
@@ -149,30 +154,28 @@ export const routes = [
       write: true,
     },
   },
-  // 获取用户列表（用户管理页）。登录即可查，但改动类接口仍然需要最高权限
+  // 用户列表包含联系方式，仅超级管理员可查
   {
     method: 'post',
     path: '/user/getUsers',
-    middleware: [auth],
+    middleware: [auth, requireLevel(0)],
     handler: userController.getUsers,
     tool: {
       name: 'user_getUsers',
-      description:
-        '获取用户列表与权限。权限值 3、2、1、0 分别代表：只读取用户、普通用户、管理员、最高权限；' +
-        '删除类接口只有权限 1 或 0 可调用，用户权限操作仅最高权限 0 可调用。',
+      description: '获取用户列表与权限。0 超级管理员，1 管理员，2 作者，3 只读。',
       schema: z.object({}),
     },
   },
   {
     method: 'post',
     path: '/user/addUser',
-    middleware: [auth, requireAdmin],
+    middleware: [auth, requireLevel(0)],
     handler: userController.addUser,
   },
   {
     method: 'post',
     path: '/user/updatePermission',
-    middleware: [auth, requireAdmin],
+    middleware: [auth, requireLevel(0)],
     handler: userController.updatePermission,
   },
   {
@@ -211,7 +214,7 @@ export const routes = [
     handler: guestbookController.getGuestbook,
     tool: {
       name: 'guestbooks_getGuestbook',
-      description: '列出访客留言，含称呼 / 内容 / 时间 / 是否已回复。需要登录才能看到邮箱。',
+      description: '列出访客留言，含称呼 / 内容 / 时间 / 是否已回复。仅超级管理员能看到邮箱。',
       schema: z.object({
         pageNum: z.number().int().min(1).optional().describe('页码，默认 1'),
         pageSize: z.number().int().min(1).max(30).optional().describe('每页条数，默认 10'),
@@ -238,7 +241,7 @@ export const routes = [
   {
     method: 'post',
     path: '/guestbooks/reply',
-    middleware: [auth, requireAdmin],
+    middleware: [auth, requireLevel(2)],
     handler: guestbookController.setReply,
     tool: {
       name: 'guestbooks_reply',
@@ -253,7 +256,7 @@ export const routes = [
   {
     method: 'post',
     path: '/guestbooks/deleteGuestbook',
-    middleware: [auth, requireAdmin],
+    middleware: [auth, requireLevel(1)],
     handler: guestbookController.deleteGuestbook,
     tool: {
       name: 'guestbooks_deleteGuestbook',
@@ -296,7 +299,7 @@ export const routes = [
   {
     method: 'post',
     path: '/messages/read',
-    middleware: [auth],
+    middleware: [auth, requireLevel(2)],
     handler: messageController.readMessage,
     // 故意不标 write：标记已读是幂等、零损失的，这种也让用户点确认，
     // 会把「确认」练成无脑点击，反而稀释了真正审批的价值。
@@ -396,7 +399,7 @@ export const routes = [
   {
     method: 'post',
     path: '/article/insertArticle',
-    middleware: [auth],
+    middleware: [auth, requireLevel(2)],
     handler: articleController.insertArticle,
     tool: {
       name: 'article_insertArticle',
@@ -414,7 +417,7 @@ export const routes = [
   {
     method: 'post',
     path: '/article/updateArticle',
-    middleware: [auth],
+    middleware: [auth, requireLevel(2)],
     handler: articleController.updateArticle,
     tool: {
       name: 'article_updateArticle',
@@ -463,7 +466,7 @@ export const routes = [
   {
     method: 'post',
     path: '/article/updateArticleStatus',
-    middleware: [auth],
+    middleware: [auth, requireLevel(2)],
     handler: articleController.updateArticleStatus,
     tool: {
       name: 'article_updateArticleStatus',
@@ -478,7 +481,7 @@ export const routes = [
   {
     method: 'post',
     path: '/article/deleteArticle',
-    middleware: [auth],
+    middleware: [auth, requireLevel(2)],
     handler: articleController.deleteArticle,
     tool: {
       name: 'article_deleteArticle',
@@ -492,7 +495,7 @@ export const routes = [
   {
     method: 'post',
     path: '/article/setArticleLabels',
-    middleware: [auth],
+    middleware: [auth, requireLevel(2)],
     handler: articleController.setArticleLabels,
     tool: {
       name: 'article_setArticleLabels',
@@ -540,7 +543,7 @@ export const routes = [
   {
     method: 'post',
     path: '/subsets/insertSubset',
-    middleware: [auth],
+    middleware: [auth, requireLevel(1)],
     handler: subsetController.insertSubset,
     tool: {
       name: 'subsets_insertSubset',
@@ -555,7 +558,7 @@ export const routes = [
   {
     method: 'post',
     path: '/subsets/updateSubset',
-    middleware: [auth],
+    middleware: [auth, requireLevel(1)],
     handler: subsetController.updateSubset,
     tool: {
       name: 'subsets_updateSubset',
@@ -570,7 +573,7 @@ export const routes = [
   {
     method: 'post',
     path: '/subsets/deleteSubset',
-    middleware: [auth],
+    middleware: [auth, requireLevel(1)],
     handler: subsetController.deleteSubset,
     tool: {
       name: 'subsets_deleteSubset',
@@ -601,7 +604,7 @@ export const routes = [
   {
     method: 'post',
     path: '/labels/insertLabels',
-    middleware: [auth],
+    middleware: [auth, requireLevel(1)],
     handler: labelController.insertLabels,
     tool: {
       name: 'labels_insertLabels',
@@ -615,7 +618,7 @@ export const routes = [
   {
     method: 'post',
     path: '/labels/updateLabels',
-    middleware: [auth],
+    middleware: [auth, requireLevel(1)],
     handler: labelController.updateLabels,
     tool: {
       name: 'labels_updateLabels',
@@ -630,7 +633,7 @@ export const routes = [
   {
     method: 'post',
     path: '/labels/deleteLabels',
-    middleware: [auth],
+    middleware: [auth, requireLevel(1)],
     handler: labelController.deleteLabels,
     tool: {
       name: 'labels_deleteLabels',
@@ -691,26 +694,26 @@ export const routes = [
   {
     method: 'post',
     path: '/files/uploadFile',
-    middleware: [auth, receiveFile],
+    middleware: [auth, requireLevel(2), receiveFile],
     handler: handleUpload,
   },
   // 大文件分片：问进度 → 传分片 → 合并
   {
     method: 'post',
     path: '/files/uploadCheck',
-    middleware: [auth],
+    middleware: [auth, requireLevel(2)],
     handler: uploadController.check,
   },
   {
     method: 'post',
     path: '/files/uploadChunk',
-    middleware: [auth, receiveChunk],
+    middleware: [auth, requireLevel(2), receiveChunk],
     handler: uploadController.saveChunk,
   },
   {
     method: 'post',
     path: '/files/uploadMerge',
-    middleware: [auth],
+    middleware: [auth, requireLevel(2)],
     handler: uploadController.merge,
   },
 
@@ -759,7 +762,7 @@ export const routes = [
   {
     method: 'post',
     path: '/gallerys/insertGallery',
-    middleware: [auth],
+    middleware: [auth, requireLevel(1)],
     handler: galleryController.insertGallery,
     tool: {
       name: 'gallerys_insertGallery',
@@ -774,7 +777,7 @@ export const routes = [
   {
     method: 'post',
     path: '/gallerys/updateGallery',
-    middleware: [auth],
+    middleware: [auth, requireLevel(1)],
     handler: galleryController.updateGallery,
     tool: {
       name: 'gallerys_updateGallery',
@@ -791,7 +794,7 @@ export const routes = [
   {
     method: 'post',
     path: '/gallerys/deleteGallery',
-    middleware: [auth],
+    middleware: [auth, requireLevel(1)],
     handler: galleryController.deleteGallery,
     tool: {
       name: 'gallerys_deleteGallery',
@@ -835,7 +838,7 @@ export const routes = [
   {
     method: 'post',
     path: '/notes/insertNotes',
-    middleware: [auth],
+    middleware: [auth, requireLevel(1)],
     handler: notesController.insertNotes,
     tool: {
       name: 'notes_insertNotes',
@@ -851,7 +854,7 @@ export const routes = [
   {
     method: 'post',
     path: '/notes/updateNotes',
-    middleware: [auth],
+    middleware: [auth, requireLevel(1)],
     handler: notesController.updateNotes,
     tool: {
       name: 'notes_updateNotes',
@@ -868,7 +871,7 @@ export const routes = [
   {
     method: 'post',
     path: '/notes/deleteNotes',
-    middleware: [auth],
+    middleware: [auth, requireLevel(1)],
     handler: notesController.deleteNotes,
     tool: {
       name: 'notes_deleteNotes',
@@ -889,7 +892,7 @@ export const routes = [
   {
     method: 'post',
     path: '/stats/traffic',
-    middleware: [auth, requireAdmin],
+    middleware: [auth, requireLevel(1)],
     handler: statsController.traffic,
     tool: {
       name: 'stats_getTraffic',
@@ -902,7 +905,7 @@ export const routes = [
   {
     method: 'post',
     path: '/stats/devices',
-    middleware: [auth, requireAdmin],
+    middleware: [auth, requireLevel(1)],
     handler: statsController.deviceTypes,
     tool: {
       name: 'stats_getDevices',
@@ -915,7 +918,7 @@ export const routes = [
   {
     method: 'post',
     path: '/stats/pageTypes',
-    middleware: [auth, requireAdmin],
+    middleware: [auth, requireLevel(1)],
     handler: statsController.pageTypes,
     tool: {
       name: 'stats_getPageTypes',

@@ -51,7 +51,7 @@ export async function withSession(user, sessionId, run) {
         t.name,
         {
           allowedDecisions: ['respond', 'reject'],
-          when: ({ toolCall }) => Boolean(resolveWrite(toolCall)),
+          when: ({ toolCall }) => Boolean(resolveWrite(toolCall, user)),
         },
       ])
     )

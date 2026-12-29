@@ -2,6 +2,8 @@ import { tool } from 'langchain'
 import { z } from 'zod'
 import { config } from '../config/default.js'
 import { generateToken } from '../lib/jwt.js'
+import { auth, authOptional } from '../lib/auth.js'
+import { siteGuard } from '../lib/siteGuard.js'
 import { toolRoutes } from '../routes/manifest.js'
 import { webSearch } from './webSearch.js'
 
@@ -129,9 +131,9 @@ const listText = (groupName, groupRoutes) => {
 }
 
 /** 按第一段路径把工具路由分组 */
-const groupTools = () => {
+const groupTools = (routes) => {
   const groups = new Map()
-  for (const route of toolRoutes) {
+  for (const route of routes) {
     const key = groupKey(route)
     if (!groups.has(key)) groups.set(key, [])
     groups.get(key).push(route)
@@ -152,14 +154,14 @@ const groupTools = () => {
  * 写操作
  * @returns ：null
  */
-export function resolveWrite(call) {
+export function resolveWrite(call, user) {
   const flat = process.env.AGENT_TOOL_MODE === 'flat'
   const route = toolRoutes.find((item) =>
     flat
       ? fullName(item) === call.name
       : groupKey(item) === call.name && aliases(item).has(call.args?.action)
   )
-  if (!route?.tool.write) return null
+  if (!route?.tool.write || (user && !canUseTool(route, user))) return null
   const input = flat ? call.args : call.args?.args
   const parsed = route.tool.schema.safeParse(input ?? {})
   if (!parsed.success) return null
@@ -167,8 +169,8 @@ export function resolveWrite(call) {
 }
 
 /** 分组模式：每类一个分发器工具，参数统一是 { action, args } */
-const makeGroupedTools = ({ user }) =>
-  [...groupTools().entries()].map(([groupName, groupRoutes]) => {
+const makeGroupedTools = (user, routes) =>
+  [...groupTools(routes).entries()].map(([groupName, groupRoutes]) => {
     const [title, desc] = GROUP_INFO[groupName] ?? [groupName, `${groupName} 相关接口`]
 
     return tool(
@@ -219,8 +221,8 @@ const makeGroupedTools = ({ user }) =>
   })
 
 /** 扁平模式：每个接口一个独立工具，参数校验更严但更贵 */
-const makeFlatTools = ({ user }) =>
-  toolRoutes.map((route) => {
+const makeFlatTools = (user, routes) =>
+  routes.map((route) => {
     const spec = route.tool
     const name = fullName(route)
 
@@ -238,13 +240,13 @@ const makeFlatTools = ({ user }) =>
     )
   })
 
-/**
- * 暴露其他工具导出
- * @param {*} param0
- * @returns
- */
+// 助手已校验登录。其余中间件必须提供可复用的授权判断，否则不开放该工具。
+export const canUseTool = (route, user) =>
+  route.middleware.every((mw) => [auth, authOptional, siteGuard].includes(mw) || mw.allows?.(user))
+
 export const makeTools = ({ user }) => {
+  const routes = toolRoutes.filter((route) => canUseTool(route, user))
   const tools =
-    process.env.AGENT_TOOL_MODE === 'flat' ? makeFlatTools({ user }) : makeGroupedTools({ user })
+    process.env.AGENT_TOOL_MODE === 'flat' ? makeFlatTools(user, routes) : makeGroupedTools(user, routes)
   return [...tools, webSearch]
 }
