@@ -64,15 +64,16 @@ before(async () => {
   config.port = api.address().port
   const { registerRoutes } = await import('../routes/register.js')
   registerRoutes(app)
-  const { generateToken } = await import('../lib/jwt.js')
-  const admin = async () => {
-    const id = randomUUID()
-    await pool.query("INSERT INTO users (id,name,password,permission) VALUES ($1,$2,'test',0)", [id, id])
-    return 'Bearer ' + generateToken(id, id, 0)
-  }
-  token = await admin()
-  other = await admin()
+  token = (await account(0)).auth
+  other = (await account(0)).auth
 })
+
+async function account(permission) {
+  const { generateToken } = await import('../lib/jwt.js')
+  const id = randomUUID()
+  await pool.query("INSERT INTO users (id,name,password,permission) VALUES ($1,$2,'test',$3)", [id, id, permission])
+  return { id, auth: 'Bearer ' + generateToken(id, id, permission) }
+}
 
 after(async () => {
   api?.close()
@@ -331,3 +332,81 @@ for (const mode of ['flat', 'grouped']) {
     }
   })
 }
+
+test('作者只能管理自己的文章，草稿列表、详情、数量和标签计数按同一范围过滤', async () => {
+  const manager = await account(1)
+  const author = await account(2)
+  const reader = await account(3)
+  const { rows: [subset] } = await pool.query(`
+    WITH c AS (INSERT INTO category (name) VALUES ('测试') RETURNING id)
+    INSERT INTO subsets (name,category_id) SELECT '测试',id FROM c RETURNING id`)
+  const { rows: [tag] } = await pool.query('INSERT INTO labels (label_name) VALUES ($1) RETURNING id', [randomUUID().slice(0, 12)])
+  const draft = { title: '草稿', introduce: '简介', content: '内容', subset_id: subset.id }
+  const own = (await post('/article/insertArticle', { ...draft, user_id: manager.id }, author.auth)).data
+  const foreign = (await post('/article/insertArticle', draft, manager.auth)).data
+  for (const item of [own, foreign]) {
+    assert.equal((await post('/article/setArticleLabels', { ...item, label_ids: [tag.id] }, manager.auth)).code, 200)
+  }
+  for (const [user, total] of [[manager, 2], [author, 1], [reader, 0]]) {
+    const filter = { top: subset.id }
+    const list = await post('/article/getArticle', filter, user.auth)
+    assert.equal(list.data.articles.length, total)
+    assert.equal((await post('/article/getTotalArticle', filter, user.auth)).data.total, total)
+    assert.equal((await post('/labels/getLabels', { keyword: tag.id }, user.auth)).data[0].count, total)
+  }
+  assert.equal((await post('/article/getArticleDetail', own, author.auth)).data.user_id, author.id)
+  assert.equal((await post('/article/getArticleDetail', foreign, author.auth)).code, 404)
+  assert.equal((await post('/article/updateArticle', { ...draft, ...own }, author.auth)).code, 200)
+  assert.equal((await post('/article/updateArticleStatus', { ...foreign, state: true }, manager.auth)).code, 200)
+  assert.equal((await post('/article/getArticleDetail', foreign, reader.auth)).code, 200)
+  for (const action of ['updateArticle', 'setArticleLabels', 'updateArticleStatus', 'deleteArticle']) {
+    assert.equal((await post('/article/' + action, { ...draft, ...foreign, state: false }, author.auth)).code, 404)
+  }
+  // 助手走审批事务，不经过普通 HTTP 写入中间件，也必须只改本人的文章。
+  const edits = [own, foreign].map(({ id }) => ({
+    name: 'article', id, args: { action: 'updateArticle', args: { id, title: '新标题' } },
+  }))
+  queue.push(edits, '完成')
+  const { sessionId, pendingActions } = await chat({ message: '修改两篇文章' }, author.auth)
+  assert.equal(pendingActions.length, 2)
+  for (const { actionId } of pendingActions) {
+    await chat({ sessionId, actionId, decision: 'approve' }, author.auth)
+  }
+  assert.equal((await post('/article/getArticleDetail', own)).data.title, '新标题')
+  assert.equal((await post('/article/getArticleDetail', foreign)).data.title, draft.title)
+  assert.equal((await post('/article/deleteArticle', own, author.auth)).code, 200)
+  assert.equal((await post('/article/deleteArticle', foreign, token)).code, 200)
+})
+
+test('仅 0 级能改其他账号，旧凭证立即受新等级限制，审批也不能越权', async () => {
+  const { data: me } = await post('/user/me', {})
+  assert.equal((await post('/user/updatePermission', { id: me.id, permission: 3 })).code, 400)
+  const username = randomUUID().slice(0, 12)
+  const created = await post('/user/addUser', { name: username, email: username + '@example.org', password: randomUUID() })
+  assert.equal(created.data.permission, 3)
+  const user = await account(1)
+  const change = (permission, auth) => post('/user/updatePermission', { id: user.id, permission }, auth)
+  assert.equal((await change(0, user.auth)).code, 403)
+  assert.equal((await change(4)).code, 400)
+  const name = randomUUID().slice(0, 12)
+  queue.push([label(name)], '权限已变化')
+  const { sessionId, pendingActions } = await chat({ message: '添加标签' }, user.auth)
+  assert.equal((await change(2)).code, 200)
+  assert.equal((await post('/user/me', {}, user.auth)).data.permission, 2)
+  const result = await chat({ sessionId, actionId: pendingActions[0].actionId, decision: 'approve' }, user.auth)
+  assert.equal(result.actions[0].status, 'failed')
+  assert.equal(await count(name), 0)
+
+  const { rows: [item] } = await pool.query("INSERT INTO guestbooks (nickname,content) VALUES ('测试','留言') RETURNING id")
+  queue.push([{ name: 'guestbooks', id: 'reply', args: { action: 'reply', args: { ...item, reply: '收到' } } }], '已回复')
+  const pending = await chat({ message: '回复留言' }, user.auth)
+  const actionId = pending.pendingActions[0].actionId
+  const reply = await chat({ sessionId: pending.sessionId, actionId, decision: 'approve' }, user.auth)
+  assert.equal(reply.actions[0].status, 'succeeded')
+  assert.equal((await pool.query('SELECT reply FROM guestbooks WHERE id=$1', [item.id])).rows[0].reply, '收到')
+  assert.equal((await post('/guestbooks/deleteGuestbook', item, user.auth)).code, 403)
+  assert.equal((await change(3)).code, 200)
+  for (const path of ['/user/getUsers', '/agent/sessions', '/guestbooks/reply', '/article/insertArticle', '/notes/insertNotes']) {
+    assert.equal((await post(path, {}, user.auth)).code, 403)
+  }
+})
