@@ -32,10 +32,12 @@ describe('相册局部更新', { skip: !database && '需要 TEST_DATABASE_URL' }
     token = generateToken(user.id, user.name, user.permission)
     pool = (await import('../db/db.js')).default
     await pool.query(`
+      CREATE TEMP TABLE users (id uuid, name text, permission smallint, is_deleted boolean DEFAULT false);
       CREATE TEMP TABLE gallerys (id uuid PRIMARY KEY, title text NOT NULL, subset_id uuid NOT NULL);
       CREATE TEMP TABLE files (id uuid PRIMARY KEY, gallery_id uuid REFERENCES gallerys,
         file_name text, url text, size text, type text, created_at timestamp);
     `)
+    await pool.query('INSERT INTO users (id,name,permission) VALUES ($1,$2,$3)', [user.id, user.name, user.permission])
   })
 
   beforeEach(async () => {

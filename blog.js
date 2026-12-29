@@ -27,6 +27,7 @@ app.use(
       'http://127.0.0.1:5173',
       'http://127.0.0.1:5174',
     ], // 替换成你的前端地址，或者写 true 允许所有来源
+    exposedHeaders: ['X-User-Permission'],
     credentials: true, // 允许携带凭证 Cookie、Authorization
     methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
     allowedHeaders: [

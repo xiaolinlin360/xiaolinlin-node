@@ -118,6 +118,12 @@ export const routes = [
   // ==========================================================================
   {
     method: 'post',
+    path: '/user/me',
+    middleware: [auth],
+    handler: userController.getProfile,
+  },
+  {
+    method: 'post',
     path: '/user/getProfile',
     middleware: [authOptional, siteGuard],
     handler: userController.getProfile,

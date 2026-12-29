@@ -45,7 +45,7 @@ const loginController = {
   //注册用户
   insertUser: (req, res, next) => {
     const data = req.body
-    let _sql = 'INSERT INTO users (id, name,email,created_at) VALUES ($1, $2,$3,$4) RETURNING *;'
+    let _sql = 'INSERT INTO users (id, name,email,created_at,permission) VALUES ($1, $2,$3,$4,3) RETURNING *;'
     pool.query(_sql, [data.id, data.name, data.email, data.created_at], (err, result) => {
       if (err) {
         console.error('[insertUser]', err)
@@ -66,7 +66,7 @@ const loginController = {
     // 注意：不在 SQL 里比对密码，因为库里存的是哈希，取出来在 JS 里比
     let _sql = `
     SELECT id, name, email, phone, permission, imgurl, created_at, password
-    FROM users WHERE name = $1;
+    FROM users WHERE name = $1 AND NOT is_deleted AND permission BETWEEN 0 AND 3;
   `
     try {
       const result = await pool.query(_sql, [name])
@@ -107,6 +107,7 @@ const loginController = {
       if (!req.user) {
         delete profile.email
         delete profile.phone
+        delete profile.permission
       }
       ok(res, profile)
     })
@@ -158,7 +159,8 @@ const loginController = {
     const email = (req.body.email || '').trim()
     const password = req.body.password || ''
     const phone = req.body.phone || null
-    const permission = Number(req.body.permission ?? 1)
+    const { permission = 3 } = req.body
+    if (![0, 1, 2, 3].includes(permission)) return fail(res, 400, '权限值必须是 0 到 3 的整数')
 
     if (!name) return fail(res, 400, '名称不能为空')
     if (name.length > 20) return fail(res, 400, '名称不能超过 20 个字')
@@ -186,18 +188,15 @@ const loginController = {
 
   //修改某个用户的权限（仅 0 级能调，且不能改自己）
   updatePermission: (req, res) => {
-    const { id } = req.body
-    const permission = Number(req.body.permission)
+    const { id, permission } = req.body
 
     if (!id) return fail(res, 400, '用户 id 不能为空')
-    if (!Number.isInteger(permission) || permission < 0) {
-      return fail(res, 400, '权限值必须是不小于 0 的整数')
-    }
+    if (![0, 1, 2, 3].includes(permission)) return fail(res, 400, '权限值必须是 0 到 3 的整数')
     if (id === req.user.id) return fail(res, 400, '不能修改自己的权限')
 
-    let _sql = 'UPDATE users SET permission = $1 WHERE id = $2 RETURNING id, name, permission;'
+    let _sql = 'UPDATE users SET permission = $1 WHERE id = $2 AND id <> $3 RETURNING id, name, permission;'
 
-    pool.query(_sql, [permission, id], (err, result) => {
+    pool.query(_sql, [permission, id, req.user.id], (err, result) => {
       if (err) {
         console.error('[updatePermission]', err)
         return fail(res, 500, '数据库更新错误')
