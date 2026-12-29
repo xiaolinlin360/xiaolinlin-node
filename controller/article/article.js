@@ -1,6 +1,7 @@
 import pool from '../../db/db.js'
 import { ok, fail } from '../../lib/respond.js'
 import { validateArticleBody } from './utils/validateArticleBody.js'
+import { articleScope, editableArticle, visibleArticle } from './utils/access.js'
 import { attachFiles } from './utils/attachFiles.js'
 
 const articleController = {
@@ -19,16 +20,13 @@ const articleController = {
     const top = data.top ?? data.subset_id
     const subsetId = top && top !== '' ? top : null
 
-    // 前台访客（没登录）只能看已发布的，草稿别漏出去
-    const stateSql = req.user ? '' : ' AND state = true'
-
     const sql = `
     WITH paged AS (
       SELECT *
-      FROM articles
-      WHERE ($3::uuid IS NULL OR subset_id = $3::uuid)${stateSql}
+      FROM articles a
+      WHERE ($3::uuid IS NULL OR subset_id = $3) AND ${visibleArticle}
       ORDER BY created_at DESC
-      LIMIT $1 OFFSET $2
+      LIMIT $4 OFFSET $5
     )
     SELECT
       a.id,
@@ -69,7 +67,7 @@ const articleController = {
     ORDER BY a.created_at DESC
   `
 
-    const params = [pageSize, (pageNum - 1) * pageSize, subsetId]
+    const params = [...articleScope(req.user), subsetId, pageSize, (pageNum - 1) * pageSize]
 
     pool.query(sql, params, (err, result) => {
       if (err) {
@@ -83,11 +81,9 @@ const articleController = {
   getTotalArticle: (req, res) => {
     const top = req.body?.top ?? req.body?.subset_id
     const subset_id = top && top !== '' ? top : null
-    const stateSql = req.user ? '' : ' AND state = true'
-    const _sql = subset_id
-      ? `SELECT COUNT(*)::int AS total FROM articles WHERE subset_id = $1${stateSql};`
-      : `SELECT COUNT(*)::int AS total FROM articles WHERE TRUE${stateSql};`
-    pool.query(_sql, subset_id ? [subset_id] : [], (err, result) => {
+    const _sql = `SELECT COUNT(*)::int AS total FROM articles a
+      WHERE ($3::uuid IS NULL OR subset_id = $3) AND ${visibleArticle}`
+    pool.query(_sql, [...articleScope(req.user), subset_id], (err, result) => {
       if (err) {
         console.error('[getTotalArticle]', err)
         return fail(res, 500, '数据库查询错误')
@@ -98,14 +94,13 @@ const articleController = {
   //修改文章的发布状态
   updateArticleStatus: (req, res, next) => {
     const data = req.body
-    const user = req.user.id // 当前登录用户id
     // 文章状态state=true=已发布，false=草稿
     if (data.state === undefined) {
       return fail(res, 400, '发布状态参数错误')
     }
-    let _sql = 'UPDATE articles SET state = $1 WHERE id = $2 AND user_id = $3;'
+    let _sql = `UPDATE articles a SET state = $3 WHERE id = $4 AND ${editableArticle}`
     const db = req.db ?? pool
-    db.query(_sql, [data.state, data.id, user], (err, result) => {
+    db.query(_sql, [...articleScope(req.user), data.state, data.id], (err, result) => {
       if (err) {
         console.error('[updateArticleStatus]', err)
         return fail(res, 500, '数据库更新错误')
@@ -121,18 +116,17 @@ const articleController = {
   //删除文章
   deleteArticle: (req, res, next) => {
     const data = req.body
-    const user = req.user.id
     // 删除文章时，需要先删除文章的标签，再删除文章
     let _sql = `
       WITH target_article AS (
-        SELECT id FROM articles WHERE id = $1 AND user_id = $2
+        SELECT id FROM articles a WHERE id = $3 AND ${editableArticle}
       ), deleted_labels AS (
         DELETE FROM article_label WHERE article_id IN (SELECT id FROM target_article)
       )
       DELETE FROM articles WHERE id IN (SELECT id FROM target_article);
     `
     const db = req.db ?? pool
-    db.query(_sql, [data.id, user], (err, result) => {
+    db.query(_sql, [...articleScope(req.user), data.id], (err, result) => {
       if (err) {
         console.error('[deleteArticle]', err)
         return fail(res, 500, '数据库删除错误')
@@ -193,6 +187,14 @@ const articleController = {
 
     try {
       if (!req.db) await client.query('BEGIN')
+      const target = await client.query(
+        `SELECT id FROM articles a WHERE id = $3 AND ${editableArticle} FOR UPDATE`,
+        [...articleScope(req.user), id]
+      )
+      if (!target.rowCount) {
+        if (!req.db) await client.query('ROLLBACK')
+        return fail(res, 404, '文章不存在或不属于当前用户')
+      }
       await client.query('DELETE FROM article_label WHERE article_id = $1', [id])
       if (ids.length > 0) {
         await client.query(
@@ -256,11 +258,11 @@ const articleController = {
         JOIN labels l ON l.id = al.label_id
         WHERE al.article_id = a.id
       ) tl ON TRUE
-      WHERE a.id = $1${req.user ? '' : ' AND a.state = true'};
+      WHERE a.id = $3 AND ${visibleArticle};
     `
 
     const db = req.db ?? pool
-    db.query(_sql, [id], (err, result) => {
+    db.query(_sql, [...articleScope(req.user), id], (err, result) => {
       if (err) {
         console.error('[getArticleDetail]', err)
         // 22P02 = 传了个不是 UUID 的 id
@@ -360,12 +362,12 @@ const articleController = {
       if (!req.db) await client.query('BEGIN')
 
       const result = await client.query(
-        `UPDATE articles
-         SET title = $1, introduce = $2, content = $3, subset_id = $4,
-             cover_file_id = $5, state = $6
-         WHERE id = $7 AND user_id = $8
+        `UPDATE articles a
+         SET title = $3, introduce = $4, content = $5, subset_id = $6,
+             cover_file_id = $7, state = $8
+         WHERE id = $9 AND ${editableArticle}
          RETURNING id;`,
-        [title.trim(), introduce.trim(), content, subset_id, cover_file_id, state, id, req.user.id]
+        [...articleScope(req.user), title.trim(), introduce.trim(), content, subset_id, cover_file_id, state, id]
       )
 
       if (result.rowCount === 0) {
