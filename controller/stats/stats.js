@@ -41,6 +41,17 @@ const hashIp = (ip) => {
 }
 
 const statsController = {
+  // 首页按全部已发布文章统计，字数沿用详情页的正文长度口径。
+  blog: async (req, res) => {
+    const { rows } = await pool.query(`
+      SELECT CURRENT_DATE - MIN(created_at)::date AS "runningDays",
+             CURRENT_DATE - MAX(created_at)::date AS "daysSincePost",
+             COALESCE(SUM(length(content)), 0)::int AS "wordCount"
+      FROM articles WHERE state = true
+    `)
+    ok(res, rows[0])
+  },
+
   /**
    * 记一次访问。前台每次切页调一次。
    *

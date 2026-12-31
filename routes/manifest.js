@@ -884,8 +884,9 @@ export const routes = [
   },
 
   // ==========================================================================
-  // 访问统计
+  // 博客与访问统计
   // ==========================================================================
+  { method: 'get', path: '/stats/blog', middleware: [siteGuard], handler: statsController.blog },
   // 前台每次切页上报。公开接口用 siteGuard 挡外站；绝不能开放成 agent 工具，
   // 否则模型自己调一次就把统计数据污染了
   { method: 'post', path: '/stats/visit', middleware: [siteGuard], handler: statsController.visit },
