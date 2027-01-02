@@ -2,6 +2,7 @@ import crypto from 'node:crypto'
 import pool from '../../db/db.js'
 import { ok, fail } from '../../lib/respond.js'
 import { clientIp } from '../../lib/clientIp.js'
+import { openSse } from '../agent/utils/sse.js'
 import { detectDevice } from './utils/detectDevice.js'
 
 /**
@@ -40,7 +41,22 @@ const hashIp = (ip) => {
     .digest('hex')
 }
 
+const subscribers = new Set()
+
 const statsController = {
+  stream: (req, res) => {
+    if (res.destroyed) return
+    const { send } = openSse(res)
+    subscribers.add(send)
+    // 先订阅再取数，首次连接和断线重连都能拿到最新统计。
+    send('stats_changed', {})
+    const heartbeat = setInterval(() => res.write(': ping\n\n'), 25000)
+    res.once('close', () => {
+      clearInterval(heartbeat)
+      subscribers.delete(send)
+    })
+  },
+
   // 首页按全部已发布文章统计，字数沿用详情页的正文长度口径。
   blog: async (req, res) => {
     const { rows } = await pool.query(`
@@ -74,6 +90,7 @@ const statsController = {
           return fail(res, 500, '记录失败')
         }
         ok(res, null, 'ok')
+        for (const send of subscribers) send('stats_changed', {})
       }
     )
   },

@@ -892,6 +892,12 @@ export const routes = [
   { method: 'post', path: '/stats/visit', middleware: [siteGuard], handler: statsController.visit },
   {
     method: 'post',
+    path: '/stats/stream',
+    middleware: [auth, requireLevel(1)],
+    handler: statsController.stream,
+  },
+  {
+    method: 'post',
     path: '/stats/traffic',
     middleware: [auth, requireLevel(1)],
     handler: statsController.traffic,
